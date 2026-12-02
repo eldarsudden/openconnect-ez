@@ -10,12 +10,15 @@ mod engine;
 mod fonts;
 mod helper;
 mod network;
+mod optional_number;
 mod otp;
 mod profile;
 mod session;
 mod session_log;
 mod startup;
 mod tray;
+mod updates;
+mod window_activity;
 
 use config::{Config, Theme};
 use connection::ConnectionState;
@@ -25,20 +28,13 @@ use std::time::{Duration, Instant};
 use zeroize::Zeroize;
 
 fn format_duration(duration: Duration) -> String {
-    let mut seconds = duration.as_secs();
-    let mut parts = Vec::new();
-    for (unit_seconds, label) in [(86_400, "d"), (3_600, "h"), (60, "min"), (1, "s")] {
-        let value = seconds / unit_seconds;
-        seconds %= unit_seconds;
-        if value > 0 {
-            parts.push(format!("{value} {label}"));
-        }
-    }
-    if parts.is_empty() {
-        "0 s".into()
-    } else {
-        parts.join(" ")
-    }
+    let seconds = duration.as_secs();
+    format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
 }
 
 fn load_action_icon(ctx: &egui::Context, name: &str, bytes: &[u8]) -> egui::TextureHandle {
@@ -92,16 +88,21 @@ fn help_hint(ui: &mut egui::Ui, text: &str) {
 fn form_row(ui: &mut egui::Ui, label: &str, field: impl FnOnce(&mut egui::Ui)) {
     let width = ui.available_width();
     let label_width = (width * 0.25).clamp(90.0, 160.0);
+    let row_height = ui.spacing().interact_size.y.max(
+        ui.text_style_height(&egui::TextStyle::Body)
+            .max(ui.text_style_height(&egui::TextStyle::Button))
+            + 2.0 * ui.spacing().button_padding.y,
+    );
     ui.horizontal(|ui| {
-        ui.add_sized(
-            [label_width, ui.spacing().interact_size.y],
-            egui::Label::new(label).wrap(),
-        );
+        ui.add_sized([label_width, row_height], egui::Label::new(label).wrap());
         let field_width = ui.available_width();
         ui.allocate_ui_with_layout(
-            egui::vec2(field_width, 0.0),
-            egui::Layout::top_down(egui::Align::LEFT),
+            egui::vec2(field_width, row_height),
+            egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
+                // Nested horizontal layouts (including ComboBox) start at
+                // interact_size.y; give them the same height as the label.
+                ui.spacing_mut().interact_size.y = row_height;
                 field(ui);
             },
         );
@@ -140,6 +141,9 @@ struct App {
     state: ConnectionState,
     otp_preview_at: Option<Instant>,
     minimize_on_connect_pending: bool,
+    memory_probe: Option<(Instant, u8, u8)>,
+    isolated_preview: bool,
+    updates: updates::Checker,
 }
 
 fn configure_style(ctx: &egui::Context) {
@@ -153,7 +157,16 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         fonts::install(&cc.egui_ctx);
         configure_style(&cc.egui_ctx);
-        let (config, mut message, load_failed) = match Config::load() {
+        let memory_probe = std::env::args_os().any(|arg| {
+            arg == "--check-memory-ui"
+                || arg == "--check-memory-cycles"
+                || arg == "--check-graphics-ui"
+        });
+        let (config, mut message, load_failed) = match if memory_probe {
+            Ok(Config::default())
+        } else {
+            Config::load()
+        } {
             Ok(config) => (config, String::new(), false),
             Err(error) => (Config::default(), format!("{error:#}"), true),
         };
@@ -166,6 +179,7 @@ impl App {
             }
         };
         let mut app = Self::from_config(&cc.egui_ctx, config, load_failed, message, tray);
+        app.isolated_preview = memory_probe;
         if let Err(error) = dock::install(&cc.egui_ctx) {
             app.message = format!("Dock: {error:#}");
         }
@@ -175,9 +189,19 @@ impl App {
         }
         let delayed_otp = std::env::args_os().any(|arg| arg == "--check-otp-ui-delayed");
         let preview = delayed_otp
+            || memory_probe
             || std::env::args_os().any(|arg| arg == "--check-ui" || arg == "--check-otp-ui");
         if preview {
             app.startup.cancel();
+            if memory_probe && !std::env::args_os().any(|arg| arg == "--check-graphics-ui") {
+                let finish = if std::env::args_os().any(|arg| arg == "--check-memory-cycles") {
+                    13
+                } else {
+                    5
+                };
+                app.memory_probe = Some((Instant::now(), 0, finish));
+                println!("Memory probe: visible");
+            }
         } else {
             app.helper.begin(&cc.egui_ctx);
         }
@@ -191,10 +215,11 @@ impl App {
             app.session_name = "UI preview".into();
             // Leave time to hide/minimize the preview before the asynchronous
             // request arrives, like terminal output during a real connection.
-            app.otp_preview_at = Some(Instant::now() + Duration::from_secs(30));
+            let delay = if app.memory_probe.is_some() { 17 } else { 30 };
+            app.otp_preview_at = Some(Instant::now() + Duration::from_secs(delay));
             let ctx = cc.egui_ctx.clone();
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_secs(30));
+                std::thread::sleep(Duration::from_secs(delay));
                 ctx.request_repaint();
             });
         }
@@ -270,10 +295,18 @@ impl App {
             state: ConnectionState::Disconnected,
             otp_preview_at: None,
             minimize_on_connect_pending: false,
+            memory_probe: None,
+            isolated_preview: false,
+            updates: updates::Checker::default(),
         }
     }
 
     fn save_profiles(&mut self) -> bool {
+        if self.isolated_preview {
+            self.dirty = false;
+            self.message = "Preview changes are not saved".into();
+            return true;
+        }
         if self.load_failed {
             return false;
         }
@@ -303,6 +336,10 @@ impl App {
     }
 
     fn connect(&mut self, ctx: &egui::Context) {
+        if self.isolated_preview {
+            self.message = "VPN connections are disabled in this preview".into();
+            return;
+        }
         self.startup.cancel();
         let Some(profile) = self.config.profiles.get(self.selected) else {
             return;
@@ -393,6 +430,7 @@ impl App {
     }
 
     fn poll(&mut self) {
+        self.updates.poll();
         if let Some(message) = self.helper.poll() {
             self.message = message;
         }
@@ -660,7 +698,9 @@ impl App {
         let removed = self.config.profiles.remove(index);
         self.dirty = true;
         if self.save_profiles() {
-            if let Err(error) = credentials::remove(&removed.id) {
+            if !self.isolated_preview
+                && let Err(error) = credentials::remove(&removed.id)
+            {
                 self.message = format!("Profile deleted, but {error:#}");
             }
             self.selected = index.saturating_sub(1);
@@ -794,6 +834,7 @@ impl App {
                                 .changed();
                         });
                         if label == "Username" {
+                            let input_height = ui.spacing().interact_size.y;
                             form_row(ui, "Password", |ui| {
                                 let width = ui.available_width();
                                 let save_label = if cfg!(target_os = "macos") {
@@ -824,7 +865,7 @@ impl App {
                                     };
                                     if ui
                                         .add_sized(
-                                            [password_width, ui.spacing().interact_size.y],
+                                            [password_width, input_height],
                                             egui::TextEdit::singleline(&mut *profile.password)
                                                 .password(true)
                                                 .hint_text(hint),
@@ -919,50 +960,47 @@ impl App {
             .default_open(false)
             .show(ui, |ui| {
                 ui.add_enabled_ui(editable, |ui| {
-                    for (label, setting, initial, range, default_label, suffix, hint) in [
+                    for (label, setting, range, default_label, suffix, hint) in [
                         (
                             "DPD interval",
                             &mut profile.dpd_interval,
-                            30,
                             2..=3600,
                             "Server default",
-                            " s",
+                            "s",
                             "Check whether the VPN peer is reachable at this interval. This can help detect a lost connection, but does not guarantee prevention of a server idle timeout.",
                         ),
                         (
                             "Reconnect timeout",
                             &mut profile.reconnect_timeout,
-                            300,
                             0..=86400,
-                            "Default: 300 s",
-                            " s",
+                            "300",
+                            "s",
                             "How long OpenConnect retries after a recoverable connection loss. Zero allows one immediate attempt without further retries. A server-terminated or expired session may require a new login and OTP.",
                         ),
                         (
                             "Tunnel MTU",
                             &mut profile.mtu,
-                            1400,
                             576..=65535,
                             "Automatic",
-                            " bytes",
+                            "bytes",
                             "Request this tunnel packet size from the server. A smaller value can help when some sites or large transfers stall. IPv6 requires an MTU of at least 1280. Leave automatic unless troubleshooting.",
                         ),
                     ] {
                         form_row(ui, label, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                let mut custom = setting.is_some();
-                                if ui.checkbox(&mut custom, "Custom").changed() {
-                                    *setting = custom.then_some(initial);
+                            ui.horizontal(|ui| {
+                                let mut number = optional_number::Number::new(*setting);
+                                let mut field = egui::TextEdit::singleline(&mut number)
+                                    .hint_text(default_label)
+                                    .desired_width((ui.available_width() - 80.0).max(24.0));
+                                if setting.is_some_and(|value| !range.contains(&value)) {
+                                    field = field.text_color(ui.visuals().error_fg_color);
+                                }
+                                if ui.add(field).changed() {
+                                    *setting = number.value();
                                     changed = true;
                                 }
-                                if let Some(value) = setting {
-                                    changed |= ui
-                                        .add(egui::DragValue::new(value).range(range).suffix(suffix))
-                                        .changed();
-                                } else {
-                                    ui.weak(default_label);
-                                }
-                                help_hint(ui, hint);
+                                ui.weak(suffix);
+                                help_hint(ui, &format!("{hint}\nAccepted range: {}–{} {suffix}. Leave empty to use the default.", range.start(), range.end()));
                             });
                         });
                     }
@@ -998,7 +1036,7 @@ impl App {
         &mut self,
         ctx: &egui::Context,
     ) -> egui::InnerResponse<(
-        egui::scroll_area::ScrollAreaOutput<()>,
+        egui::scroll_area::ScrollAreaOutput<egui::Rect>,
         egui::Rect,
         egui::Rect,
     )> {
@@ -1067,7 +1105,14 @@ impl App {
                     .on_hover_text(status);
             });
             ui.spacing_mut().item_spacing.y = section_spacing;
-            let body_height = ui.available_height().max(0.0);
+            // The output panel is already painted. Bound the settings painter
+            // too: ScrollArea normally expands its clip for widget shadows,
+            // which must not let labels cross into the pinned output header.
+            let settings_bottom = terminal.response.rect.top() - 12.0;
+            let mut settings_clip = ui.clip_rect();
+            settings_clip.max.y = settings_clip.max.y.min(settings_bottom);
+            ui.set_clip_rect(settings_clip);
+            let body_height = (settings_bottom - ui.cursor().top()).max(0.0);
             let settings = egui::ScrollArea::vertical()
                 .id_salt("connection_body")
                 .auto_shrink([false, false])
@@ -1080,6 +1125,7 @@ impl App {
                             self.editor(ui);
                         });
                     ui.add_space(16.0);
+                    ui.clip_rect()
                 });
             (settings, terminal.response.rect, terminal.inner)
         })
@@ -1238,7 +1284,26 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Some((started, phase, finish)) = &mut self.memory_probe {
+            let next = (started.elapsed().as_secs() / 5).min(u64::from(*finish)) as u8;
+            if next != *phase {
+                *phase = next;
+                let (name, command) = match if next == *finish { 5 } else { next % 4 } {
+                    1 => ("minimized", egui::ViewportCommand::Minimized(true)),
+                    2 => ("restored", egui::ViewportCommand::Minimized(false)),
+                    3 => ("hidden", egui::ViewportCommand::Visible(false)),
+                    0 => ("shown", egui::ViewportCommand::Visible(true)),
+                    _ => ("finished", egui::ViewportCommand::Close),
+                };
+                println!("Memory probe: {name}");
+                if next == *finish {
+                    self.quitting = true;
+                }
+                ctx.send_viewport_cmd(command);
+            }
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
         self.poll();
         if self.minimize_on_connect_pending
             && matches!(
@@ -1334,6 +1399,17 @@ impl eframe::App for App {
         {
             self.message = format!("Menu bar icon: {error:#}");
         }
+        if !window_activity::should_draw(
+            frame,
+            ctx.input(|input| input.viewport().minimized.unwrap_or(false)),
+            self.otp.is_some(),
+        ) {
+            // Session output, helper/tray events, shutdown and OTP above still
+            // run while hidden. Let text/layout caches expire without rebuilding
+            // every profile row and terminal galley once a second in the tray.
+            ctx.request_repaint_after(Duration::from_secs(1));
+            return;
+        }
         self.profiles(ctx);
         self.right_panel(ctx);
         egui::Window::new("Settings")
@@ -1342,6 +1418,33 @@ impl eframe::App for App {
             .vscroll(true)
             .show(ctx, |ui| {
                 ui.strong(concat!("OpenConnect EZ ", env!("CARGO_PKG_VERSION")));
+                ui.hyperlink_to("GitHub", updates::PROJECT);
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(!matches!(self.updates.status, updates::Status::Checking), egui::Button::new("Check for updates")).clicked() {
+                        self.updates.start(ctx);
+                    }
+                    ui.hyperlink_to("Releases", updates::RELEASES);
+                });
+                match &self.updates.status {
+                    updates::Status::Idle => { ui.weak("Check for a newer stable release on GitHub."); }
+                    updates::Status::Checking => { ui.label("Checking for updates…"); }
+                    updates::Status::Current => { ui.label("No newer stable release is available."); }
+                    updates::Status::Error => { ui.label("Could not check for updates. Try again or open Releases."); }
+                    updates::Status::Available(update) => {
+                        ui.strong(format!("OpenConnect EZ {} is available", update.version));
+                        ui.horizontal_wrapped(|ui| {
+                            if let Some(url) = &update.dmg_url { ui.hyperlink_to("Download DMG", url); }
+                            if let Some(url) = &update.checksum_url { ui.hyperlink_to("SHA-256", url); }
+                            ui.hyperlink_to("View release", &update.release_url);
+                        });
+                        if !update.notes.is_empty() {
+                            ui.collapsing("Release notes", |ui| {
+                                egui::ScrollArea::vertical().max_height(140.0).show(ui, |ui| { ui.label(&update.notes); });
+                            });
+                        }
+                        ui.weak("Quit OpenConnect EZ and wait for VPN cleanup before replacing the app from the DMG.");
+                    }
+                }
                 ui.add_space(8.0);
                 ui.label("Appearance");
                 let previous = self.config.theme;
@@ -1352,7 +1455,7 @@ impl eframe::App for App {
                 });
                 if previous != self.config.theme {
                     ctx.set_theme(self.config.theme.preference());
-                    if !self.load_failed && let Err(error) = Config::save_theme(self.config.theme) { self.message = format!("Cannot save appearance: {error:#}"); }
+                    if !self.isolated_preview && !self.load_failed && let Err(error) = Config::save_theme(self.config.theme) { self.message = format!("Cannot save appearance: {error:#}"); }
                 }
                 ui.separator();
                 let previous_minimize = self.config.minimize_on_connect;
@@ -1362,7 +1465,7 @@ impl eframe::App for App {
                         help_hint(ui, "Hide the main window in the menu bar once the VPN tunnel is connected. Applies to manual and startup connections, including after OTP. Does not hide on an error or merely after sending a response.");
                     });
                 });
-                if previous_minimize != self.config.minimize_on_connect && let Err(error) = Config::save_minimize_on_connect(self.config.minimize_on_connect) {
+                if !self.isolated_preview && previous_minimize != self.config.minimize_on_connect && let Err(error) = Config::save_minimize_on_connect(self.config.minimize_on_connect) {
                     self.config.minimize_on_connect = previous_minimize;
                     self.message = format!("Cannot save window behavior: {error:#}");
                 }
@@ -1385,7 +1488,7 @@ impl eframe::App for App {
                 if previous_auto != self.config.auto_connect {
                     self.startup.cancel();
                     self.startup_error.clear();
-                    if let Err(error) = Config::save_auto_connect(&self.config.auto_connect) {
+                    if !self.isolated_preview && let Err(error) = Config::save_auto_connect(&self.config.auto_connect) {
                         self.config.auto_connect = previous_auto;
                         self.startup_error = format!("Cannot save startup connection: {error:#}");
                         self.message = self.startup_error.clone();
@@ -1406,7 +1509,7 @@ impl eframe::App for App {
                 ui.separator();
                 ui.label(if self.helper.client.is_some() { "System authorization: ready for this app session" } else if self.helper.authorizing() { "Waiting for system authorization…" } else { "System authorization: unavailable" });
                 if let Some(error) = &self.helper.error { ui.colored_label(Color32::from_rgb(158, 72, 30), error); }
-                if ui.add_enabled(self.helper.client.is_none() && !self.helper.authorizing(), egui::Button::new("Authorize for this app session")).clicked() { self.helper.begin(ctx); }
+                if ui.add_enabled(!self.isolated_preview && self.helper.client.is_none() && !self.helper.authorizing(), egui::Button::new("Authorize for this app session")).clicked() { self.helper.begin(ctx); }
                 ui.weak("One system confirmation starts a temporary helper. It exits when you quit; no service is installed.");
                 ui.label("Closing the window hides it in the menu bar. Use the menu's Quit action to exit.");
             });
@@ -1463,6 +1566,20 @@ fn main() -> eframe::Result {
         println!(concat!("OpenConnect EZ ", env!("CARGO_PKG_VERSION")));
         return Ok(());
     }
+    if args.iter().any(|arg| arg == "--check-updates") {
+        match updates::check() {
+            Ok(Some(update)) => println!(
+                "Stable release available: {} ({})",
+                update.version, update.release_url
+            ),
+            Ok(None) => println!("No newer stable release is available"),
+            Err(_) => {
+                eprintln!("Could not check for updates");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     if args.iter().any(|arg| arg == "--check-authorization") {
         if let Err(error) = helper::authorization_check() {
             eprintln!("{error:#}");
@@ -1514,6 +1631,28 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "OpenConnect EZ",
         eframe::NativeOptions {
+            #[cfg(target_os = "macos")]
+            renderer: eframe::Renderer::Wgpu,
+            #[cfg(target_os = "macos")]
+            release_wgpu_on_hide: true,
+            #[cfg(target_os = "macos")]
+            wgpu_options: {
+                let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew {
+                    power_preference: wgpu::PowerPreference::LowPower,
+                    ..Default::default()
+                };
+                let default_descriptor = setup.device_descriptor;
+                setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+                    let mut descriptor = default_descriptor(adapter);
+                    descriptor.memory_hints = wgpu::MemoryHints::MemoryUsage;
+                    descriptor
+                });
+                eframe::egui_wgpu::WgpuConfiguration {
+                    desired_maximum_frame_latency: Some(1),
+                    wgpu_setup: setup.into(),
+                    ..Default::default()
+                }
+            },
             viewport: egui::ViewportBuilder::default()
                 .with_icon(
                     eframe::icon_data::from_png_bytes(include_bytes!("../assets/app-icon.png"))
@@ -1530,6 +1669,19 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    #[test]
+    fn connection_clock_keeps_hours_minutes_seconds_and_does_not_wrap_at_midnight() {
+        for (seconds, expected) in [
+            (0, "00:00:00"),
+            (59, "00:00:59"),
+            (60, "00:01:00"),
+            (3600, "01:00:00"),
+            (90061, "25:01:01"),
+        ] {
+            assert_eq!(format_duration(Duration::from_secs(seconds)), expected);
+        }
+    }
 
     #[test]
     fn theme_switch_preserves_widget_sizes() {
@@ -1642,7 +1794,8 @@ mod layout_tests {
                         assert!(viewport.expand(1.0).contains_rect(terminal));
                         assert!(terminal.expand(1.0).contains_rect(controls), "Reply controls must remain inside the pinned output panel: {controls:?} vs {terminal:?}");
                         assert!((terminal.bottom() - panel.response.rect.bottom() + 8.0).abs() <= 2.0, "Output must remain anchored to the bottom");
-                        assert!(body.inner_rect.bottom() <= terminal.top() + 1.0, "Settings must scroll above the pinned output");
+                        assert!(body.inner_rect.bottom() <= terminal.top() - 11.0, "Settings must leave a gap above the pinned output");
+                        assert!(body.inner.bottom() <= terminal.top() - 11.0, "Settings painting must stay clipped above the pinned output, including scroll clip margins");
                         assert!(viewport.expand(1.0).contains_rect(body.inner_rect));
                         assert!(
                             body.content_size.x <= body.inner_rect.width() + 1.0,

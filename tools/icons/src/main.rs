@@ -23,7 +23,7 @@ fn main() {
     }
     let path = mdi.split("<path").nth(1).unwrap().split("/>").next().unwrap();
     let app = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="b" x2="0.7" y2="1"><stop stop-color="#1A78DA"/><stop offset="1" stop-color="#113F90"/></linearGradient></defs><rect x="48" y="48" width="928" height="928" rx="208" fill="url(#b)"/><g transform="translate(128 128) scale(32)"><path fill="#FFFFFF" {path}/></g></svg>"##);
-    let iconset = assets.join("AppIcon.iconset");
+    let iconset = root.join("target/icon-assets/AppIcon.iconset");
     render(&app, 512, &assets.join("app-icon.png"));
     fs::create_dir_all(&iconset).unwrap();
     for size in [16, 32, 128, 256, 512] {

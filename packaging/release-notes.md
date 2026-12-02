@@ -1,6 +1,10 @@
 macOS release with separate **Apple Silicon (arm64)** and **Intel (x86_64)** DMG images, built and verified in GitHub Actions. Open the image and drag the app onto the Applications shortcut.
 
-New collapsed **Connection behavior** settings let each profile customize the DPD interval, reconnect retry timeout and tunnel MTU, alongside the DTLS/UDP switch. Existing profiles keep their previous defaults. These controls do not override the server's idle/session limits.
+This release reduces macOS graphics memory usage with Metal, a shorter frame queue and memory-oriented allocations. Hidden/minimized windows release their Metal surfaces and renderer resources, then restore live textures when reopened. VPN, OTP, tray and graceful cleanup continue in the background.
+
+Settings now includes GitHub links and **Check for updates**. Checking is manual; matching DMG/checksum downloads open in the browser. Quit the app and wait for VPN cleanup before replacing it. The connection clock now uses **HH:MM:SS**.
+
+Connection behavior uses optional numeric fields with default placeholders instead of Custom checkboxes. Form labels and controls are vertically aligned, Password keeps the same height as the other text fields, and settings text stays clipped above Session output.
 
 **First launch:** these packages are ad-hoc signed, without Developer ID or Apple notarization. Follow the [macOS installation instructions](https://github.com/eldarsudden/openconnect-ez/blob/main/MACOS.md), or `START-HERE.txt` inside the disk image, to verify the checksum and approve the app in Privacy & Security → Open Anyway. No global Gatekeeper change is needed.
 

@@ -23,6 +23,8 @@ With all sources and Cargo dependencies cached:
 CARGO_NET_OFFLINE=true sh scripts/bundle.sh --offline
 ```
 
+The macOS GUI uses Metal through wgpu; Linux and Windows retain OpenGL. `--check-memory-ui` runs a 25-second isolated GUI probe with default in-memory profiles, no helper, no profile/credential writes and no VPN: visible, minimized, restored, hidden and shown, then automatic exit. `--check-memory-cycles` repeats the hide/restore sequence for 65 seconds to check retained allocations. Combine either probe with `--check-otp-ui-delayed` to request an OTP overlay 17 seconds into the probe, while the window is hidden. `--check-graphics-ui` uses the same isolated defaults without automatic window commands or exit; combine it with `--check-otp-ui-delayed` for manual hide/reopen/OTP checks. The vendored eframe 0.33.3 lifecycle patch and licenses are documented in `vendor/eframe/PATCHES.md`; run `cargo test --locked -p eframe --no-default-features --features wgpu,default_fonts,accesskit --lib wgpu_suspension` to check texture restoration logic. `--check-updates` explicitly checks public GitHub release metadata without opening the GUI.
+
 The application needs the signed complete bundle for elevated VPN use. `cargo run` is useful for interface development, but is not a replacement for a signed installation.
 
 ### Linux and Windows x86_64

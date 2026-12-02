@@ -25,6 +25,8 @@ def verify(app):
     gui_version = subprocess.check_output([str(contents / "MacOS/openconnect-ez"), "--version"], text=True).strip()
     require(gui_version == "OpenConnect EZ " + info["CFBundleShortVersionString"], "GUI and bundle versions differ")
     require(info["CFBundleVersion"].isdigit(), "The bundle build number must be numeric")
+    for name in ["LICENSE-MIT", "LICENSE-APACHE", "PATCHES.md"]:
+        require((contents / "Resources/eframe" / name).is_file(), "Missing eframe notice: " + name)
     binary = contents / "Helpers/openconnect"
     resources = contents / "Resources/OpenConnect"
     manifest = json.loads((resources / "manifest.json").read_text())

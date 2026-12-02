@@ -45,6 +45,9 @@ def main():
         shutil.copytree(runtime, app/'engine')
         for path in [ROOT/'LICENSE', ROOT/'assets/MaterialDesign-LICENSE.txt', ROOT/'assets/Apache-2.0.txt']:
             shutil.copy2(path, app/path.name)
+        (app/'eframe').mkdir()
+        for name in ['LICENSE-MIT', 'LICENSE-APACHE', 'PATCHES.md']:
+            shutil.copy2(ROOT/'vendor/eframe'/name, app/'eframe'/name)
         if args.windows:
             installer = dist/f'OpenConnect-EZ-{version}-windows-x86_64-setup.exe'
             subprocess.run(['makensis', f'-DAPP_DIR={app}', f'-DOUTPUT={installer}', f'-DVERSION={version}', str(ROOT/'packaging/windows.nsi')], check=True)

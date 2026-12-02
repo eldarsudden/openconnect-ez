@@ -18,7 +18,7 @@ FILES = {
     '.gitignore', '.gitattributes', 'AGENTS.MD', 'Cargo.toml', 'Cargo.lock', 'build.rs',
     'README.md', 'MACOS.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md',
 }
-TREES = {'docs', 'src', 'scripts', 'packaging', 'assets', '.github', 'tools/icons'}
+TREES = {'docs', 'src', 'scripts', 'packaging', 'assets', '.github', 'tools/icons', 'vendor/eframe'}
 SKIP = {'target', '__pycache__', 'AppIcon.iconset', '.DS_Store'}
 SUFFIXES = {'.rs', '.py', '.sh', '.json', '.toml', '.lock', '.md', '.MD',
             '.txt', '.svg', '.png', '.ico', '.icns', '.plist', '.js', '.nsi',
@@ -36,7 +36,7 @@ def allowed(name):
     path = Path(name)
     if path.name.startswith(('.env', 'profiles.json')):
         return False
-    return name in FILES or (
+    return name in FILES or name in {'vendor/eframe/LICENSE-MIT', 'vendor/eframe/LICENSE-APACHE'} or (
         any(name.startswith(tree + '/') for tree in TREES)
         and not any(part in SKIP for part in path.parts)
         and path.suffix in SUFFIXES

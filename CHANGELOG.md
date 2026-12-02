@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.3 — 2026-12-03
+
+- Use Metal on macOS with a shorter frame queue, low-power adapter preference and memory-oriented allocations; retain OpenGL on Linux and Windows.
+- Release macOS Metal surfaces, renderer and device resources while hidden/minimized, and restore cached textures when reopened.
+- Skip building hidden or minimized profile/settings/output widgets while continuing VPN, helper, tray, OTP and shutdown processing.
+- Add GitHub/Release links and an on-demand stable-version check in Settings, with architecture-specific DMG downloads through the browser.
+- Keep settings text clipped above the pinned Session output panel, with a clear gap between the sections.
+- Replace Custom checkboxes with optional numeric fields and default placeholders; vertically align form labels and fields.
+- Display connection duration as HH:MM:SS, including durations longer than 24 hours.
+- Generate intermediate icon PNGs under the ignored target directory instead of source assets.
+
 ## 0.3.2 — 2026-12-03
 
 - Add a collapsed per-profile Connection behavior section for DPD interval, reconnect timeout, tunnel MTU and DTLS/UDP control, preserving existing defaults.
@@ -20,6 +31,8 @@ The initial tag's Intel checks failed before package publication; no binary rele
 - Add platform-specific configuration paths and bundled unchanged OpenConnect engine builds, Linux `.deb` and Windows NSIS packaging, and GitHub CI. Native connections and complete target-platform behavior remain unverified.
 - Prepare public source export, publication checks, English documentation and restricted, SHA-pinned build workflows. Keep local work history and build output outside the publication set.
 - Add Apple Silicon/Intel macOS release builds, checksum files and first-launch instructions for ad-hoc signed packages. Update the bundle helper diagnostic check.
+- Keep settings text clipped above the pinned Session output panel, with a clear gap between the sections.
+- Replace Custom checkboxes with optional numeric fields and default placeholders; vertically align form labels and fields.
 - Display connection duration using English day/hour/minute/second abbreviations.
 
 ## 0.2.9 — 2026-12-02

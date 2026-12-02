@@ -6,11 +6,11 @@ The macOS packages are **ad-hoc signed, without Developer ID or notarization**. 
 
 1. Open the project's [Releases page](https://github.com/eldarsudden/openconnect-ez/releases).
 2. In Apple menu → About This Mac, check the chip/processor. Download the `.dmg` labeled `macOS-arm64` for Apple Silicon (M-series), or `macOS-x86_64` for Intel. Download the matching `.sha256` file too. GitHub's automatic Source code archives are for developers, not installable apps.
-3. Put both files in the same folder and verify the checksum in Terminal. For the Apple Silicon 0.3.2 package:
+3. Put both files in the same folder and verify the checksum in Terminal. For the Apple Silicon 0.3.3 package:
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 -c OpenConnect-EZ-0.3.2-macOS-arm64.dmg.sha256
+   shasum -a 256 -c OpenConnect-EZ-0.3.3-macOS-arm64.dmg.sha256
    ```
 
    For Intel, replace `arm64` with `x86_64`. Continue only if the result is `OK`. A checksum verifies the download against the release's file; it does not prove that the publisher or repository is trustworthy.

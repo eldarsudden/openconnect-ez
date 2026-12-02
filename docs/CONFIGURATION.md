@@ -12,6 +12,14 @@ Closing the main window hides it in the tray and keeps the VPN running. Use the 
 
 The tray uses a neutral icon for disconnected, yellow for connecting/authenticating/reconnecting/stopping, green for successful tunnel setup, and red for failure. Tunnel state comes from session-specific network-script events, not process startup or a connectivity probe.
 
+## Application information and updates
+
+Settings shows the current version and links to GitHub and Releases. **Check for updates** makes one bounded HTTPS metadata request for the latest stable GitHub release. It runs in a worker thread only when clicked; no check or download happens at startup. No GitHub token, VPN profile or credentials are sent.
+
+When a newer version is available, Settings shows release notes and the matching macOS DMG and SHA-256 links. Downloads open in the browser. Verify the checksum, use Quit OpenConnect EZ and wait for VPN cleanup, then replace the app from the DMG. Profiles and Keychain credentials stay in their existing locations. This is a manual installation; the application does not replace itself or request updater administrator privileges. Network errors leave the current application usable, with the Releases link available as a fallback.
+
+The connection clock uses `HH:MM:SS` in the window and tray; hours continue past 24. On macOS, Metal uses a short frame queue and memory-oriented allocations. Hidden/minimized windows release their Metal surfaces and renderer resources, and skip building profile, settings and output widgets, while session output, helper/tray events, OTP and graceful shutdown continue in the background. Opening the window restores the renderer and live textures; OTP also restores and focuses the interface.
+
 ## Authentication
 
 Batch mode settings belong to each profile. Default Password prompt is `Password:` and default OTP prompt is `Response:`. They must differ. Matching ignores case and surrounding whitespace but otherwise requires the whole prompt. Existing saved settings are not silently migrated.
@@ -26,7 +34,7 @@ Settings → Startup connection selects a saved Batch mode profile. Startup make
 
 ## Connection behavior
 
-The **Connection behavior** section is collapsed by default. Settings belong to each profile and can be changed while disconnected. Leave **Custom** unchecked to use the existing OpenConnect/server defaults. Existing profiles keep their behavior.
+The **Connection behavior** section is collapsed by default. Settings belong to each profile and can be changed while disconnected. Leave a numeric field empty to use its displayed OpenConnect/server default. Enter a number to override it, or clear the field to restore the default. Existing profiles keep their behavior.
 
 | Setting | Default | Custom values and effect |
 | --- | --- | --- |
