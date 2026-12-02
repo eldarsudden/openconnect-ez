@@ -23,7 +23,7 @@ python3 scripts/prepare_publication.py
 
 Extract `dist/OpenConnect-EZ-source.zip` into a fresh directory, or use the checked source tree with `.gitignore`. Keep both Cargo lockfiles. Do not upload the working folder as an unfiltered archive: it contains local caches and private notes excluded from the clean export. Review every staged file with `git diff --cached --stat` and `git diff --cached` before committing.
 
-The project repository is `https://github.com/eldarsudden/openconnect-ez.git`. The build workflow runs on a push or from Actions → Desktop builds → Run workflow once the workflow is on the default branch. Download packages from that run's Artifacts section. CI creates no GitHub Release and requires no signing secrets. macOS outputs remain ad-hoc signed; the Windows installer remains unsigned.
+The project repository is `https://github.com/eldarsudden/openconnect-ez.git`. The build workflow runs on a push or from Actions → Desktop builds → Run workflow once the workflow is on the default branch. Download packages from that run's Artifacts section. Matching version tags publish verified macOS archives to GitHub Releases after both architectures pass. Linux/Windows packages are opt-in during manual dispatch. No signing secrets are required. macOS outputs remain ad-hoc signed; the Windows installer remains unsigned.
 
 Before a public release, enable private vulnerability reporting, secret scanning/push protection and dependency alerts where supported. Protect the default branch, require review and successful checks, and keep Actions approval enabled for outside contributors. Repository administrators configure these settings in GitHub; they are not changed by the source export.
 
