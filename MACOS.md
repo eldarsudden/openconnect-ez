@@ -57,7 +57,7 @@ After the GUI opens, macOS requests administrator approval for the temporary pri
 
 Enter your Mac administrator password only in the macOS authorization dialog. Enter the VPN password and MFA/OTP in the app. The app does not save the administrator password. Keychain access may produce a separate system dialog, especially after updating an ad-hoc signed build.
 
-Add a profile, select the protocol and server, fill in the login fields and connect. A saved VPN password is optional. See the [README authentication instructions](README.md#authentication) for Batch mode and OTP.
+Add a profile, select the protocol and server, fill in the login fields and connect. A saved VPN password is optional. See the [authentication instructions](docs/CONFIGURATION.md#authentication) for Batch mode and OTP.
 
 Closing the window keeps the VPN running in the tray. Use Disconnect to stop the session. Use Quit OpenConnect EZ before replacing or removing the application, and wait for network cleanup.
 

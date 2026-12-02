@@ -18,7 +18,7 @@ FILES = {
     '.gitignore', '.gitattributes', 'AGENTS.MD', 'Cargo.toml', 'Cargo.lock', 'build.rs',
     'README.md', 'MACOS.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md',
 }
-TREES = {'src', 'scripts', 'packaging', 'assets', '.github', 'tools/icons'}
+TREES = {'docs', 'src', 'scripts', 'packaging', 'assets', '.github', 'tools/icons'}
 SKIP = {'target', '__pycache__', 'AppIcon.iconset', '.DS_Store'}
 SUFFIXES = {'.rs', '.py', '.sh', '.json', '.toml', '.lock', '.md', '.MD',
             '.txt', '.svg', '.png', '.ico', '.icns', '.plist', '.js', '.nsi',

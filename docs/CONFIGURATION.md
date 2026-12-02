@@ -1,0 +1,53 @@
+# Configuration and behavior
+
+For installation, first-launch approval and system authorization, see [macOS setup](../MACOS.md).
+
+## Profiles and manual input
+
+Add a profile with a full HTTPS URL such as `https://vpn.example.com`; select the protocol and fill in the login fields. To remember the VPN password, enable its credential-storage checkbox and save the profile. Otherwise the password is held temporarily in memory.
+
+Click Connect and answer requests in Session output, or use Batch mode. Use Send saved VPN password only at the VPN password prompt. Clear Secret for nonsecret choices such as a group number or `yes/no`; secret input requires terminal echo to be disabled.
+
+Closing the main window hides it in the tray and keeps the VPN running. Use the tray menu or Dock icon to show it. Disconnect interrupts OpenConnect; Quit and Command-Q wait for its network cleanup before exiting. A stalled engine can delay shutdown; there is no unconditional forced kill.
+
+The tray uses a neutral icon for disconnected, yellow for connecting/authenticating/reconnecting/stopping, green for successful tunnel setup, and red for failure. Tunnel state comes from session-specific network-script events, not process startup or a connectivity probe.
+
+## Authentication
+
+Batch mode settings belong to each profile. Default Password prompt is `Password:` and default OTP prompt is `Response:`. They must differ. Matching ignores case and surrounding whitespace but otherwise requires the whole prompt. Existing saved settings are not silently migrated.
+
+If the server prints an instruction such as `Enter OTP code` before `Response:`, set OTP message to `Enter OTP code` and OTP prompt to `Response:`. A nonempty OTP message must match the immediately preceding nonempty line. Old messages elsewhere in the log do not qualify. With an empty OTP message only the prompt is matched; use a message when `Response:` is also used for other authentication steps.
+
+The username and group are passed to OpenConnect as normal arguments. Batch mode sends the VPN password once, only at the configured prompt with echo disabled. Unknown prompts, PINs and password changes remain manual. The administrator password is never part of Batch mode.
+
+An OTP request restores the main window and opens a masked modal input. Send OTP or Enter submits it; Cancel, Escape or closing the main window cancels the connection. Sending OTP alone does not hide the window. Settings → Minimize on successful connect hides it once after confirmed tunnel setup when enabled; showing it manually does not trigger repeated hiding.
+
+Settings → Startup connection selects a saved Batch mode profile. Startup makes one connection attempt after helper authorization and hides the window if a tray is available. OTP restores it; connection failure shows diagnostics. Removing the profile or disabling its Batch mode/password storage disables startup connection when saved.
+
+## Certificates, routes and DNS
+
+OpenConnect checks certificates against the bundled Mozilla CA set. `--no-system-trust` prevents accidental dependence on OpenSSL trust files on the build machine. A profile's custom CA file replaces the bundled set. Certificates from macOS Keychain are not imported automatically.
+
+Always trust this server's certificate is **off by default**. Enabling it automatically accepts OpenConnect's exact untrusted-certificate prompt only for the profile hostname. This can accept expired, untrusted or hostname-mismatched certificates. Redirects to other hostnames still require manual confirmation. Prefer a valid certificate or an explicit corporate CA.
+
+Routes and DNS each default to receiving server settings. For manual routes, enter IPv4/IPv6 CIDRs separated by whitespace or commas, for example `10.20.0.0/16` and `2001:db8::/32`. Networks are normalized. An empty manual route list suppresses server/default routes while retaining required tunnel/gateway routes. Explicit `0.0.0.0/0` and `::/0` request full-tunnel routing.
+
+Manual DNS accepts IP addresses and optional search domains. An empty manual DNS list preserves system DNS. DNS servers must be reachable through the chosen routes. One validated settings snapshot is applied before the unchanged upstream network script for connect, reconnect and disconnect.
+
+## Data and security boundaries
+
+Configuration paths:
+
+| Platform | Profile file |
+| --- | --- |
+| macOS | `~/Library/Application Support/OpenConnect EZ/profiles.json` |
+| Linux | `$XDG_CONFIG_HOME/openconnect-ez/profiles.json`, or `~/.config/openconnect-ez/profiles.json` |
+| Windows | `%APPDATA%/OpenConnect EZ/profiles.json` |
+
+Unix directories/files use modes `0700`/`0600`. Windows uses the user's inherited ACL and atomic replacement. Corrupt or unknown configuration is not overwritten. Passwords are excluded from JSON and bound in the system credential store to the profile UUID, server, username, group and protocol. Renaming a profile preserves that binding; changing login parameters requires saving a new password. Deleting a profile or clearing password storage and saving removes its stored credential.
+
+Session output is kept only in a bounded in-memory terminal screen (48 × 120). Display timestamps use the local time zone and do not alter prompts. Server output may contain sensitive information. The application does not promise complete erasure of every secret copy in process memory or protection from a compromised OS.
+
+The privileged helper accepts validated profiles, not arbitrary binaries or commands. Unix IPC uses private sockets and peer checks; macOS also checks signatures and runs a protected copy of the signed app. Linux checks root ownership and write permissions of the installed runtime. Windows uses local named pipes with ACLs, peer PID checks, nonces and a protected runtime snapshot. Loss of the GUI initiates graceful cleanup. A helper/system crash can leave cleanup incomplete or a temporary runtime snapshot behind. Quit before updating the application.
+
+See [SECURITY.md](../SECURITY.md) for reporting and remaining limitations.

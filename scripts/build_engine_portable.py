@@ -108,7 +108,7 @@ def main():
     corresponding.mkdir()
     for artifact in artifacts.values(): shutil.copy2(artifact, corresponding / artifact.name)
     for path in [LOCK, extra_lock, Path(__file__), ROOT/'scripts/build_engine.py', ROOT/'packaging'/wrapper]: shutil.copy2(path, corresponding / path.name)
-    (corresponding / 'BUILD.txt').write_text('Unmodified upstream sources. Restore scripts/ and packaging/ paths, and cached archives to target/engine/downloads. Run python3 scripts/build_engine_portable.py --offline' + (' --windows' if windows else '') + ' in Linux with the development dependencies listed in README.md.\n')
+    (corresponding / 'BUILD.txt').write_text('Unmodified upstream sources. Restore scripts/ and packaging/ paths, and cached archives to target/engine/downloads. Run python3 scripts/build_engine_portable.py --offline' + (' --windows' if windows else '') + ' in Linux with the development dependencies listed in docs/BUILDING.md.\n')
     (share / 'manifest.json').write_text(json.dumps({'openconnect':lock['openconnect']['version'], 'openssl':lock['openssl']['version'], 'platform':target, 'binary_sha256':sha256(binary), 'configure':flags}, indent=2)+'\n')
     if not windows:
         output = subprocess.check_output([binary, '--version'], text=True, stderr=subprocess.STDOUT)
