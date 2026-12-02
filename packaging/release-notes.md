@@ -4,6 +4,8 @@ This release reduces macOS graphics memory usage with Metal, a shorter frame que
 
 Settings now includes GitHub links and **Check for updates**. Checking is manual; matching DMG/checksum downloads open in the browser. Quit the app and wait for VPN cleanup before replacing it. The connection clock now uses **HH:MM:SS**.
 
+Long profile lists now scroll vertically while Add profile and Settings remain pinned at the bottom. Newly added profiles are scrolled into view.
+
 Connection behavior uses optional numeric fields with default placeholders instead of Custom checkboxes. Form labels and controls are vertically aligned, Password keeps the same height as the other text fields, and settings text stays clipped above Session output.
 
 **First launch:** these packages are ad-hoc signed, without Developer ID or Apple notarization. Follow the [macOS installation instructions](https://github.com/eldarsudden/openconnect-ez/blob/main/MACOS.md), or `START-HERE.txt` inside the disk image, to verify the checksum and approve the app in Privacy & Security → Open Anyway. No global Gatekeeper change is needed.

@@ -161,6 +161,7 @@ impl App {
             arg == "--check-memory-ui"
                 || arg == "--check-memory-cycles"
                 || arg == "--check-graphics-ui"
+                || arg == "--check-profiles-ui"
         });
         let (config, mut message, load_failed) = match if memory_probe {
             Ok(Config::default())
@@ -180,6 +181,14 @@ impl App {
         };
         let mut app = Self::from_config(&cc.egui_ctx, config, load_failed, message, tray);
         app.isolated_preview = memory_probe;
+        if std::env::args_os().any(|arg| arg == "--check-profiles-ui") {
+            app.config.profiles = (1..=80)
+                .map(|number| profile::Profile {
+                    name: format!("Connection {number:02}"),
+                    ..Default::default()
+                })
+                .collect();
+        }
         if let Err(error) = dock::install(&cc.egui_ctx) {
             app.message = format!("Dock: {error:#}");
         }
@@ -193,7 +202,10 @@ impl App {
             || std::env::args_os().any(|arg| arg == "--check-ui" || arg == "--check-otp-ui");
         if preview {
             app.startup.cancel();
-            if memory_probe && !std::env::args_os().any(|arg| arg == "--check-graphics-ui") {
+            if memory_probe
+                && !std::env::args_os()
+                    .any(|arg| arg == "--check-graphics-ui" || arg == "--check-profiles-ui")
+            {
                 let finish = if std::env::args_os().any(|arg| arg == "--check-memory-cycles") {
                     13
                 } else {
@@ -609,7 +621,10 @@ impl App {
         }
     }
 
-    fn profiles(&mut self, ctx: &egui::Context) {
+    fn profiles(
+        &mut self,
+        ctx: &egui::Context,
+    ) -> egui::InnerResponse<(egui::scroll_area::ScrollAreaOutput<()>, egui::Rect)> {
         let font = egui::TextStyle::Button.resolve(&ctx.style());
         let labels_width: f32 = ["Add profile", "Settings"]
             .iter()
@@ -622,7 +637,6 @@ impl App {
                 })
             })
             .sum();
-        // Two icons, per-button text gap/padding, row gap and panel margins.
         let min_width = (labels_width + 2.0 * (20.0 + 6.0 + 12.0) + 6.0 + 16.0).ceil();
         egui::SidePanel::left("profiles")
             .default_width(min_width)
@@ -630,61 +644,78 @@ impl App {
             .max_width((ctx.content_rect().width() - 520.0).max(min_width))
             .resizable(true)
             .show(ctx, |ui| {
+                let mut reveal_selected = false;
+                // Reserve the footer before the list, so adding profiles can
+                // never push the actions outside the native window.
+                let footer_height =
+                    36.0 + 10.0 + 2.0 * ui.text_style_height(&egui::TextStyle::Small) + 16.0;
+                let footer = egui::TopBottomPanel::bottom("profiles_footer")
+                    .frame(egui::Frame::NONE)
+                    .exact_height(footer_height)
+                    .show_inside(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().button_padding = egui::vec2(6.0, 8.0);
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            if ui
+                                .add_enabled(
+                                    self.session.is_none() && !self.load_failed,
+                                    action_button("Add profile", &self.add_icon),
+                                )
+                                .clicked()
+                            {
+                                self.config.profiles.push(profile::Profile::default());
+                                self.selected = self.config.profiles.len() - 1;
+                                self.dirty = true;
+                                self.message = "Unsaved changes".into();
+                                reveal_selected = true;
+                            }
+                            if ui
+                                .add(action_button("Settings", &self.settings_icon))
+                                .clicked()
+                            {
+                                self.settings = !self.settings;
+                            }
+                        });
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new("Rust interface · OpenConnect engine")
+                                .small()
+                                .color(Color32::GRAY),
+                        );
+                        ui.add_space(16.0);
+                    });
                 ui.add_space(16.0);
                 ui.heading("OpenConnect EZ");
                 ui.add_space(24.0);
                 ui.label(RichText::new("PROFILES").small().strong());
-                ui.add_enabled_ui(self.session.is_none() && !self.load_failed, |ui| {
-                    for (index, profile) in self.config.profiles.iter().enumerate() {
-                        if ui
-                            .add_sized(
-                                [ui.available_width(), ui.spacing().interact_size.y],
-                                egui::Button::selectable(index == self.selected, &profile.name)
-                                    .truncate(),
-                            )
-                            .clicked()
-                        {
-                            self.selected = index;
-                        }
-                    }
-                });
-                // Reserve the footer first, then lay it out top-to-bottom. Mixing
-                // horizontal buttons into a bottom-up layout overlaps the caption.
-                let footer_height =
-                    36.0 + 10.0 + 2.0 * ui.text_style_height(&egui::TextStyle::Small) + 16.0;
-                ui.add_space((ui.available_height() - footer_height).max(0.0));
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().button_padding = egui::vec2(6.0, 8.0);
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        if ui
-                            .add_enabled(
-                                self.session.is_none() && !self.load_failed,
-                                action_button("Add profile", &self.add_icon),
-                            )
-                            .clicked()
-                        {
-                            self.config.profiles.push(profile::Profile::default());
-                            self.selected = self.config.profiles.len() - 1;
-                            self.dirty = true;
-                            self.message = "Unsaved changes".into();
-                        }
-                        if ui
-                            .add(action_button("Settings", &self.settings_icon))
-                            .clicked()
-                        {
-                            self.settings = !self.settings;
-                        }
+                let list_bottom = footer.response.rect.top() - 10.0;
+                let mut clip = ui.clip_rect();
+                clip.max.y = clip.max.y.min(list_bottom);
+                ui.set_clip_rect(clip);
+                let list_height = (list_bottom - ui.cursor().top()).max(0.0);
+                let list = egui::ScrollArea::vertical()
+                    .id_salt("profile_list")
+                    .auto_shrink([false, false])
+                    .max_height(list_height)
+                    .show(ui, |ui| {
+                        ui.add_enabled_ui(self.session.is_none() && !self.load_failed, |ui| {
+                            for (index, profile) in self.config.profiles.iter().enumerate() {
+                                let response = ui.add_sized(
+                                    [ui.available_width(), ui.spacing().interact_size.y],
+                                    egui::Button::selectable(index == self.selected, &profile.name)
+                                        .truncate(),
+                                );
+                                if response.clicked() {
+                                    self.selected = index;
+                                }
+                                if reveal_selected && index == self.selected {
+                                    response.scroll_to_me(Some(egui::Align::BOTTOM));
+                                }
+                            }
+                        });
                     });
-                    ui.add_space(2.0);
-                    ui.label(
-                        RichText::new("Rust interface · OpenConnect engine")
-                            .small()
-                            .color(Color32::GRAY),
-                    );
-                    ui.add_space(16.0);
-                });
-            });
+                (list, footer.response.rect)
+            })
     }
 
     fn delete_profile(&mut self, id: &str) {
@@ -1680,6 +1711,133 @@ mod layout_tests {
             (90061, "25:01:01"),
         ] {
             assert_eq!(format_duration(Duration::from_secs(seconds)), expected);
+        }
+    }
+
+    #[test]
+    fn long_profile_lists_scroll_without_moving_sidebar_actions() {
+        let ctx = egui::Context::default();
+        fonts::install(&ctx);
+        configure_style(&ctx);
+        let config = Config {
+            profiles: (1..=80)
+                .map(|number| profile::Profile {
+                    name: format!("Connection {number:02}"),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let mut app = App::from_config(&ctx, config, false, String::new(), None);
+        for size in [egui::vec2(860.0, 520.0), egui::vec2(1000.0, 820.0)] {
+            let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let mut last = None;
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(viewport),
+                    ..Default::default()
+                },
+                |ctx| {
+                    last = Some(app.profiles(ctx));
+                },
+            );
+            let panel = last.take().unwrap();
+            let (list, footer) = panel.inner;
+            assert!(
+                viewport.contains_rect(footer),
+                "Sidebar actions must remain visible"
+            );
+            assert!(
+                list.inner_rect.bottom() <= footer.top() - 9.0,
+                "The list must end before the fixed actions"
+            );
+            assert!(
+                list.content_size.y > list.inner_rect.height(),
+                "The fixture must overflow the list viewport"
+            );
+            let hover = list.inner_rect.center();
+            for frame in 0..8 {
+                let events = if frame == 0 {
+                    vec![
+                        egui::Event::PointerMoved(hover),
+                        egui::Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Point,
+                            delta: egui::vec2(0.0, -600.0),
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ]
+                } else {
+                    Vec::new()
+                };
+                let _ = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(viewport),
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        last = Some(app.profiles(ctx));
+                    },
+                );
+            }
+            let (scrolled, after_footer) = last.take().unwrap().inner;
+            assert!(
+                scrolled.state.offset.y > 0.0,
+                "Mouse wheel must scroll a long profile list"
+            );
+            assert_eq!(
+                footer, after_footer,
+                "Scrolling must not move sidebar actions"
+            );
+            let count = app.config.profiles.len();
+            let before_add = scrolled.state.offset.y;
+            let position = footer.left_top() + egui::vec2(40.0, 18.0);
+            let events = vec![
+                egui::Event::PointerMoved(position),
+                egui::Event::PointerButton {
+                    pos: position,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: position,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ];
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(viewport),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    last = Some(app.profiles(ctx));
+                },
+            );
+            assert_eq!(
+                app.config.profiles.len(),
+                count + 1,
+                "The pinned Add profile button must remain clickable"
+            );
+            assert_eq!(app.selected, count, "A new profile must become selected");
+            for _ in 0..20 {
+                let _ = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(viewport),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        last = Some(app.profiles(ctx));
+                    },
+                );
+            }
+            assert!(
+                last.take().unwrap().inner.0.state.offset.y > before_add,
+                "The new profile must be scrolled into view"
+            );
         }
     }
 

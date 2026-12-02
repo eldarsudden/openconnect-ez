@@ -1,6 +1,12 @@
 # Changelog
 
+## 0.3.4 — 2026-12-03
+
+- Make long profile lists vertically scrollable, keep sidebar actions pinned, and reveal newly added profiles.
+
 ## 0.3.3 — 2026-12-03
+
+Publication was cancelled before packages were released; the following changes ship in 0.3.4.
 
 - Use Metal on macOS with a shorter frame queue, low-power adapter preference and memory-oriented allocations; retain OpenGL on Linux and Windows.
 - Release macOS Metal surfaces, renderer and device resources while hidden/minimized, and restore cached textures when reopened.
