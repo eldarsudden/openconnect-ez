@@ -1,0 +1,43 @@
+OpenConnect EZ for macOS - first launch
+
+This application is ad-hoc signed, without an Apple Developer ID or notarization.
+macOS may block the first launch. The signature checks bundle integrity; it does
+not establish a verified publisher identity or mean Apple approved the app.
+
+1. Download the matching macOS archive AND its .sha256 file from:
+   https://github.com/eldarsudden/openconnect-ez/releases
+   Choose arm64 for Apple Silicon (M-series), x86_64 for an Intel Mac.
+
+2. In Terminal, change to your download folder and check the matching checksum:
+   shasum -a 256 -c OpenConnect-EZ-0.3.0-macOS-arm64.tar.gz.sha256
+   For Intel, replace arm64 with x86_64. Continue only if it reports OK.
+   Checksums detect corruption; download both files from the intended release.
+
+3. Extract the .tar.gz in Finder, then move the complete OpenConnect EZ.app
+   to Applications. Keep its bundled engine, sources and licenses intact.
+
+4. Try to open the app once. If macOS blocks an unverified developer or an
+   unnotarized app, dismiss the message. Open System Settings > Privacy &
+   Security, find the notice for OpenConnect EZ and choose Open Anyway.
+   Confirm with your Mac login or Touch ID, then Open if asked. On macOS 12
+   this is System Preferences > Security & Privacy > General.
+   Only approve this exception if you trust the release you downloaded.
+
+5. The app requests separate administrator authorization for a temporary VPN
+   helper. The system dialog may name osascript. The GUI stays unprivileged.
+   System authorization is not the VPN password; enter VPN/MFA prompts in the
+   app, and do not save your administrator password in a profile.
+
+If no Open Anyway option appears, try launching again and immediately check
+Privacy & Security. A managed Mac may forbid exceptions; contact its admin.
+A warning that the app will damage your computer or was moved to the Trash is
+not the ordinary unidentified-developer prompt: stop and investigate it.
+Do not disable Gatekeeper globally or re-sign/edit the installed app.
+
+Quit through the app/tray menu before updating, so OpenConnect can clean up
+routes and DNS. Closing the window alone keeps the VPN running in the tray.
+
+Full instructions and troubleshooting:
+https://github.com/eldarsudden/openconnect-ez/blob/main/MACOS.md
+Apple's guidance:
+https://support.apple.com/en-us/102445

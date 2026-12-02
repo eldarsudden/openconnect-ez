@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "checked_on": "2026-12-02",
+  "openconnect": {
+    "version": "9.21",
+    "file": "openconnect-9.21.tar.gz",
+    "urls": [
+      "https://deb.debian.org/debian/pool/main/o/openconnect/openconnect_9.21.orig.tar.gz",
+      "https://www.infradead.org/openconnect/download/openconnect-9.21.tar.gz"
+    ],
+    "sha256": "5b32369467db6e5f317aa1ed12cfcbb81ed00bdbc765450b6bfcbdc300944a58"
+  },
+  "openssl": {
+    "version": "3.5.10",
+    "file": "openssl-3.5.10.tar.gz",
+    "urls": ["https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz"],
+    "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+  },
+  "pkgconf": {
+    "version": "3.0.11",
+    "file": "pkgconf-3.0.11.tar.xz",
+    "urls": ["https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz"],
+    "sha256": "d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4"
+  },
+  "vpnc_script": {
+    "version": "ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101",
+    "file": "vpnc-script",
+    "urls": ["https://gitlab.com/openconnect/vpnc-scripts/-/raw/ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101/vpnc-script"],
+    "sha256": "f0c4d936a382f07711263242699b5e2d85d1ace37136bb78785d352997c17742"
+  },
+  "vpnc_license": {
+    "file": "vpnc-script-COPYING",
+    "urls": ["https://gitlab.com/openconnect/vpnc-scripts/-/raw/ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101/COPYING"],
+    "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+  },
+  "ca_license": {
+    "file": "Mozilla-MPL-2.0.txt",
+    "urls": ["https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt"],
+    "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+  },
+  "ca_bundle": {
+    "version": "2026-11-05",
+    "file": "ca-bundle.pem",
+    "urls": ["https://curl.se/ca/cacert-2026-11-05.pem"],
+    "sha256": "427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285"
+  }
+}

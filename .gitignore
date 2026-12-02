@@ -1,0 +1,31 @@
+/target/
+/dist/
+.DS_Store
+__pycache__/
+*.pyc
+/tools/icons/target/
+/assets/AppIcon.iconset/
+
+# Local working notes, editor state, logs and user configuration.
+/.local/
+/.codex/
+/.agents/
+/.idea/
+/.vscode/
+*.log
+*.swp
+*~
+.env
+.env.*
+!.env.example
+profiles.json
+profiles.json.*
+
+# Private keys, client identities and signing material never belong in Git.
+*.key
+*.pem
+*.p12
+*.pfx
+*.mobileprovision
+*.cer
+*.crt

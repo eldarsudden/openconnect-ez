@@ -1,0 +1,103 @@
+# Changelog
+
+## 0.3.0 — 2026-12-02
+
+- Add experimental Linux adapters for polkit, Secret Service and GTK/AppIndicator, and Windows adapters for UAC, Credential Manager and a hidden console.
+- Add platform-specific configuration paths and bundled unchanged OpenConnect engine builds, Linux `.deb` and Windows NSIS packaging, and GitHub CI. Native connections and complete target-platform behavior remain unverified.
+- Prepare public source export, publication checks, English documentation and restricted, SHA-pinned build workflows. Keep local work history and build output outside the publication set.
+- Add Apple Silicon/Intel macOS release builds, checksum files and first-launch instructions for ad-hoc signed packages. Update the bundle helper diagnostic check.
+- Display connection duration using English day/hour/minute/second abbreviations.
+
+## 0.2.9 — 2026-12-02
+
+- Use theme-aware `mdi-information-outline` help icons, drawn as vectors without scale-specific PNG textures.
+- Restore the main window from hidden or minimized state when the Dock icon is clicked.
+- Add 8 px of right padding around the top action buttons.
+- Move the VPN password button beside Send; label stored credentials Send saved VPN password.
+- Add space below session output so the horizontal scrollbar does not obstruct selection of the last line.
+
+## 0.2.8 — 2026-12-02
+
+- Show profile messages and connection status in one top-right line, with full text on hover.
+- Replace Profiles saved with Unsaved changes when editing; remove the duplicate bottom message.
+
+## 0.2.7 — 2026-12-02
+
+- Add Minimize on successful connect, hiding the window once after confirmed tunnel setup.
+- Apply identical widget spacing to light and dark themes.
+
+## 0.2.6 — 2026-12-02
+
+- Add optional per-profile OTP message matching immediately before the OTP prompt.
+- Reject stale OTP context from earlier output; preserve prompt-only matching when the message is empty.
+
+## 0.2.5 — 2026-12-02
+
+- Change the default OTP prompt to `Response:` without migrating explicitly saved prompts.
+
+## 0.2.4 — 2026-12-02
+
+- Restore and focus the main window for OTP and use a masked modal input inside it.
+- Cancel connection when the main window is closed while waiting for OTP.
+
+## 0.2.3 — 2026-12-02
+
+- Retry OTP activation until focus is confirmed and explicitly unhide the macOS app.
+- Keep a consistent shared font-atlas limit across viewports to prevent text corruption.
+- Add a delayed isolated UI preview for hidden/minimized authentication flows.
+
+## 0.2.2 — 2026-12-02
+
+- Reduce spacing between connection status and profile settings.
+- Add a startup connection setting for a saved Batch mode profile, with one attempt after system authorization and separate persistence from profile drafts.
+- Add an OTP dialog with cancellation, repeat-request handling and content-based sizing; later moved into the main window in 0.2.4.
+- Make profile buttons fill the sidebar width and align settings/output right margins.
+
+## 0.2.1 — 2026-12-02
+
+- Pin Session output and the response field to the bottom; scroll profile settings independently.
+- Keep terminal scrolling inside its panel and move Secret help into a tooltip.
+
+## 0.2.0 — 2026-12-02
+
+- Authorize a temporary root helper at app startup and reuse it for connections during the GUI session.
+- Preserve PTY interaction, Batch mode, manual OTP and graceful interruption without a permanent service.
+- Check IPC peer signatures/UID/PID, use a protected runtime snapshot, acknowledge terminal transfer and clean up when the GUI disappears.
+- Add authorization status/retry controls and diagnostics that do not start a VPN.
+
+## 0.1.6 — 2026-12-02
+
+- Preserve automatic VPN password submission after manually answering the fixed administrator prompt.
+- Exercise the same manual-answer handler in the PTY regression test.
+
+## 0.1.5 — 2026-12-02
+
+- Add per-profile Batch mode with configurable password and OTP prompts.
+- Send a VPN password once from memory or Keychain with terminal echo checks; keep OTP and unknown prompts manual.
+- Test prompt matching, secret-free serialization and fixture PTY authentication.
+
+## 0.1.4 — 2026-12-02
+
+- Group primary profile fields in Connection settings, separate from Routes and DNS and Certificates and transport.
+- Allow sections to collapse during a session while keeping their fields read-only.
+
+## 0.1.3 — 2026-12-02
+
+- Constrain form width and scroll expanded settings, long fields, output and messages within the window.
+- Place the timer beside connection status and test narrow layouts with long content.
+
+## 0.1.2 — 2026-12-02
+
+- Replace Connect with Disconnect in the top-right action area while a session is active.
+- Show session messages and duration beside the connection status.
+- Allow repeated graceful interruption while stopping, without forced termination.
+
+## 0.1.1 — 2026-12-02
+
+- Add a persistent password field with optional Keychain storage and temporary in-memory use.
+- Show the app version in Settings, CLI output and macOS metadata.
+- Place Connect, Save profile and Delete profile in the header, with text before MDI icons.
+- Confirm deletion by profile name; support Cancel and Escape.
+- Add a resizable sidebar, width-adaptive fields and collapsible read-only sections during VPN use.
+- Add local timestamps and readable connection duration in the window and tray.
+- Reduce unused font loading, font-atlas size and idle repaints.

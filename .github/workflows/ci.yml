@@ -1,0 +1,226 @@
+name: Desktop builds
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_portable:
+        description: Build experimental Linux and Windows packages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: 3
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  PYTHONDONTWRITEBYTECODE: 1
+
+jobs:
+  source-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 scripts/prepare_publication.py --check
+      - name: Validate workflows and scan Git history for secrets
+        run: |
+          tool_dir="$RUNNER_TEMP/publication-tools"
+          mkdir -p "$tool_dir"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$tool_dir/actionlint.tar.gz"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$tool_dir/gitleaks.tar.gz"
+          (
+            cd "$tool_dir"
+            echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum --check
+            echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
+          )
+          tar -xzf "$tool_dir/actionlint.tar.gz" -C "$tool_dir" actionlint
+          tar -xzf "$tool_dir/gitleaks.tar.gz" -C "$tool_dir" gitleaks
+          "$tool_dir/actionlint" -shellcheck=
+          "$tool_dir/gitleaks" git --log-opts=--all --redact=100 --no-banner
+      - name: Check Python syntax
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          for path in Path('scripts').glob('*.py'):
+              ast.parse(path.read_text(), filename=str(path))
+          PY
+      - name: Check shell syntax
+        run: |
+          for script in scripts/*.sh packaging/*.sh; do
+            sh -n "$script"
+          done
+
+  macos:
+    needs: source-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/engine/downloads
+          key: engine-macos-${{ matrix.arch }}-${{ hashFiles('packaging/engine.lock.json') }}
+      - run: sh scripts/bundle.sh
+      - name: Archive verified app with executable permissions
+        run: |
+          version=$(target/release/openconnect-ez --version | awk '{print $NF}')
+          archive="OpenConnect-EZ-$version-macOS-$(uname -m).tar.gz"
+          cp packaging/MACOS-START.txt dist/START-HERE.txt
+          COPYFILE_DISABLE=1 tar -czf "dist/$archive" -C dist "OpenConnect EZ.app" START-HERE.txt
+          (cd dist && shasum -a 256 "$archive" > "$archive.sha256")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: OpenConnect-EZ-macOS-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  portable:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_portable
+    needs: source-checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows]
+    env:
+      CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-gnu
+          components: clippy
+      - name: Install build dependencies on disposable runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 perl pkg-config cmake libxml2-dev libgtk-3-dev libayatana-appindicator3-dev libsecret-tools gcc-mingw-w64-x86-64 nsis
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/engine/downloads
+          key: engine-${{ matrix.platform }}-${{ hashFiles('packaging/engine*.lock.json') }}
+      - if: matrix.platform == 'linux'
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          python3 scripts/bundle_portable.py
+      - if: matrix.platform == 'windows'
+        run: |
+          cargo clippy --locked --target x86_64-pc-windows-gnu --all-targets -- -D warnings
+          python3 scripts/bundle_portable.py --windows
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: OpenConnect-EZ-${{ matrix.platform }}-x86_64
+          path: |
+            dist/*.deb
+            dist/*.deb.sha256
+            dist/*-setup.exe
+            dist/*-setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-runtime-for-verification
+          path: |
+            target/x86_64-pc-windows-gnu/release/openconnect-ez.exe
+            target/engine/windows-x86_64/runtime/
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-smoke:
+    needs: portable
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-runtime-for-verification
+          path: package
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP "Alice's OpenConnect EZ"
+          New-Item -ItemType Directory -Force $app | Out-Null
+          Copy-Item package/x86_64-pc-windows-gnu/release/openconnect-ez.exe $app
+          Copy-Item -Recurse package/engine/windows-x86_64/runtime "$app/engine"
+          & "$app/openconnect-ez.exe" --check-engine
+          if ($LASTEXITCODE -ne 0) { throw 'Engine lookup failed' }
+          & "$app/openconnect-ez.exe" --check-helper
+          if ($LASTEXITCODE -ne 0) { throw 'Helper check failed' }
+          & "$app/engine/bin/openconnect.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'OpenConnect runtime failed' }
+          $signature = Get-AuthenticodeSignature "$app/engine/bin/wintun.dll"
+          if ($signature.Status -ne 'Valid') { throw 'Wintun driver signature is not valid' }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [source-checks, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Verify release tag matches the GUI version
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, tomllib
+          version = tomllib.loads(pathlib.Path('Cargo.toml').read_text())['package']['version']
+          if os.environ['GITHUB_REF_NAME'] != 'v' + version:
+              raise SystemExit('Release tag does not match Cargo.toml')
+          PY
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: OpenConnect-EZ-macOS-*
+          merge-multiple: true
+          path: release-assets
+      - name: Verify archives and publish macOS release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd release-assets && sha256sum --check ./*.sha256)
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --verify-tag --title "OpenConnect EZ $GITHUB_REF_NAME for macOS" \
+            --notes-file packaging/release-notes.md

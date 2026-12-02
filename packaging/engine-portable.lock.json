@@ -1,0 +1,34 @@
+{
+  "libxml2": {
+    "version": "2.15.4",
+    "file": "libxml2-2.15.4.tar.xz",
+    "urls": [
+      "https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz"
+    ],
+    "sha256": "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821"
+  },
+  "vpnc_script_windows": {
+    "version": "ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101",
+    "file": "vpnc-script-win.js",
+    "urls": [
+      "https://gitlab.com/openconnect/vpnc-scripts/-/raw/ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101/vpnc-script-win.js"
+    ],
+    "sha256": "e196fdf0cc8b325180154535f843034dc0ae9eb43ead9980adfcfc57c58069b2"
+  },
+  "wintun": {
+    "version": "0.14.1",
+    "file": "wintun-0.14.1.zip",
+    "urls": [
+      "https://www.wintun.net/builds/wintun-0.14.1.zip"
+    ],
+    "sha256": "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51"
+  },
+  "zlib": {
+    "version": "1.4",
+    "file": "zlib-1.4.tar.xz",
+    "urls": [
+      "https://zlib.net/zlib-1.4.tar.xz"
+    ],
+    "sha256": "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
+  }
+}
