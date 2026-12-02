@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 — 2026-12-03
+
+- Add a collapsed per-profile Connection behavior section for DPD interval, reconnect timeout, tunnel MTU and DTLS/UDP control, preserving existing defaults.
+- Distribute macOS builds as compressed read-only DMG images with an Applications shortcut, first-launch instructions and SHA-256 checksums.
+- Verify the app inside the mounted image before publishing the package.
+
 ## 0.3.1 — 2026-12-02
 
 - Sign macOS test binaries ad-hoc before running helper identity checks, including on Intel; preserve the signature checks themselves.

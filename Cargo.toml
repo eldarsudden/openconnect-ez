@@ -1,6 +1,6 @@
 [package]
 name = "openconnect-ez"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 license = "GPL-2.0-only"
 description = "A Rust desktop interface for the unchanged OpenConnect VPN client"

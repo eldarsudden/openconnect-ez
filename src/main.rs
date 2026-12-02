@@ -914,7 +914,66 @@ impl App {
                 }
             });
         });
-        egui::CollapsingHeader::new("Certificates and transport").show(ui, |ui| {
+        egui::CollapsingHeader::new("Connection behavior")
+            .id_salt(("connection_behavior", &profile.id))
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.add_enabled_ui(editable, |ui| {
+                    for (label, setting, initial, range, default_label, suffix, hint) in [
+                        (
+                            "DPD interval",
+                            &mut profile.dpd_interval,
+                            30,
+                            2..=3600,
+                            "Server default",
+                            " s",
+                            "Check whether the VPN peer is reachable at this interval. This can help detect a lost connection, but does not guarantee prevention of a server idle timeout.",
+                        ),
+                        (
+                            "Reconnect timeout",
+                            &mut profile.reconnect_timeout,
+                            300,
+                            0..=86400,
+                            "Default: 300 s",
+                            " s",
+                            "How long OpenConnect retries after a recoverable connection loss. Zero allows one immediate attempt without further retries. A server-terminated or expired session may require a new login and OTP.",
+                        ),
+                        (
+                            "Tunnel MTU",
+                            &mut profile.mtu,
+                            1400,
+                            576..=65535,
+                            "Automatic",
+                            " bytes",
+                            "Request this tunnel packet size from the server. A smaller value can help when some sites or large transfers stall. IPv6 requires an MTU of at least 1280. Leave automatic unless troubleshooting.",
+                        ),
+                    ] {
+                        form_row(ui, label, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                let mut custom = setting.is_some();
+                                if ui.checkbox(&mut custom, "Custom").changed() {
+                                    *setting = custom.then_some(initial);
+                                    changed = true;
+                                }
+                                if let Some(value) = setting {
+                                    changed |= ui
+                                        .add(egui::DragValue::new(value).range(range).suffix(suffix))
+                                        .changed();
+                                } else {
+                                    ui.weak(default_label);
+                                }
+                                help_hint(ui, hint);
+                            });
+                        });
+                    }
+                    changed |= ui
+                        .checkbox(&mut profile.disable_dtls, "Disable DTLS / UDP")
+                        .on_hover_text("Use TLS instead of DTLS/ESP when UDP is blocked or unstable. This may reduce performance.")
+                        .changed();
+                    ui.weak("Server idle and session timeouts are controlled by the VPN administrator.");
+                });
+            });
+        egui::CollapsingHeader::new("Certificates").show(ui, |ui| {
             ui.add_enabled_ui(editable, |ui| {
                 for (label, value) in [
                     ("Client certificate", &mut profile.certificate),
@@ -925,7 +984,6 @@ impl App {
                         changed |= ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY).hint_text("Absolute file path (optional)")).changed();
                     });
                 }
-                changed |= ui.checkbox(&mut profile.disable_dtls, "Disable DTLS / UDP").changed();
                 changed |= ui.checkbox(&mut profile.always_trust_certificate, "Always trust this server's certificate").changed();
                 if profile.always_trust_certificate { ui.label("Untrusted certificates for this profile's hostname will be accepted automatically."); }
             });
@@ -1534,6 +1592,9 @@ mod layout_tests {
             profile.ca_file = format!("/certificates/{}", "authorities".repeat(200));
             profile.remember_password = true;
             profile.batch_mode.enabled = expanded;
+            profile.dpd_interval = expanded.then_some(30);
+            profile.reconnect_timeout = expanded.then_some(86400);
+            profile.mtu = expanded.then_some(1400);
             profile.network.automatic_routes = false;
             profile.network.routes = "10.20.0.0/16 ".repeat(100);
             profile.network.automatic_dns = false;

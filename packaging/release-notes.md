@@ -1,8 +1,10 @@
-macOS release with separate **Apple Silicon (arm64)** and **Intel (x86_64)** packages, built and verified in GitHub Actions.
+macOS release with separate **Apple Silicon (arm64)** and **Intel (x86_64)** DMG images, built and verified in GitHub Actions. Open the image and drag the app onto the Applications shortcut.
 
-**First launch:** these packages are ad-hoc signed, without Developer ID or Apple notarization. Follow the [macOS installation instructions](https://github.com/eldarsudden/openconnect-ez/blob/main/MACOS.md), or `START-HERE.txt` inside the archive, to verify the checksum and approve the app in Privacy & Security → Open Anyway. No global Gatekeeper change is needed.
+New collapsed **Connection behavior** settings let each profile customize the DPD interval, reconnect retry timeout and tunnel MTU, alongside the DTLS/UDP switch. Existing profiles keep their previous defaults. These controls do not override the server's idle/session limits.
 
-Download the `.tar.gz` matching your Mac and its `.sha256` file. GitHub's Source code downloads are not installable applications.
+**First launch:** these packages are ad-hoc signed, without Developer ID or Apple notarization. Follow the [macOS installation instructions](https://github.com/eldarsudden/openconnect-ez/blob/main/MACOS.md), or `START-HERE.txt` inside the disk image, to verify the checksum and approve the app in Privacy & Security → Open Anyway. No global Gatekeeper change is needed.
+
+Download the `.dmg` matching your Mac and its `.sha256` file. GitHub's Source code downloads are not installable applications.
 
 - Native Rust interface, profile storage, Batch mode and manual OTP, routes/DNS controls and tray operation.
 - Bundled unchanged OpenConnect 9.21, static OpenSSL 3.5.10, network scripts, CA bundle, applicable licenses and corresponding sources. No Homebrew requirement.

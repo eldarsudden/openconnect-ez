@@ -44,3 +44,4 @@ fi
 mv "$app" "dist/OpenConnect EZ.app"
 rm -rf "dist/OpenConnect EZ.previous.app"
 echo "Built dist/OpenConnect EZ.app with bundled OpenConnect (ad-hoc signed for local use)"
+python3 scripts/create_dmg.py

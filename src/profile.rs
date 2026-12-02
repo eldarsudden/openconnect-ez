@@ -27,6 +27,9 @@ pub struct Profile {
     pub network: crate::network::Network,
     pub batch_mode: crate::batch::Settings,
     pub disable_dtls: bool,
+    pub dpd_interval: Option<u32>,
+    pub reconnect_timeout: Option<u32>,
+    pub mtu: Option<u32>,
     pub always_trust_certificate: bool,
     pub remember_password: bool,
     #[serde(skip)]
@@ -50,6 +53,9 @@ impl Default for Profile {
             network: crate::network::Network::default(),
             batch_mode: crate::batch::Settings::default(),
             disable_dtls: false,
+            dpd_interval: None,
+            reconnect_timeout: None,
+            mtu: None,
             always_trust_certificate: false,
             remember_password: false,
             password: zeroize::Zeroizing::new(String::new()),
@@ -113,6 +119,27 @@ impl Profile {
         if self.disable_dtls {
             args.push("--no-dtls".into());
         }
+        for (flag, value, range, label) in [
+            ("force-dpd", self.dpd_interval, 2..=3600, "DPD interval"),
+            (
+                "reconnect-timeout",
+                self.reconnect_timeout,
+                0..=86400,
+                "Reconnect timeout",
+            ),
+            ("mtu", self.mtu, 576..=65535, "Tunnel MTU"),
+        ] {
+            if let Some(value) = value {
+                if !range.contains(&value) {
+                    bail!(
+                        "{label} must be between {} and {}",
+                        range.start(),
+                        range.end()
+                    );
+                }
+                args.push(format!("--{flag}={value}"));
+            }
+        }
         args.push("--".into());
         args.push(server.into());
         Ok(args)
@@ -155,6 +182,53 @@ mod tests {
                 ..Profile::default()
             };
             assert!(profile.args().is_err(), "{server}");
+        }
+    }
+
+    #[test]
+    fn connection_behavior_preserves_defaults_and_round_trips_overrides() {
+        let mut profile: Profile =
+            serde_json::from_str(r#"{"server":"https://vpn.example.com"}"#).unwrap();
+        assert_eq!(profile.dpd_interval, None);
+        assert_eq!(profile.reconnect_timeout, None);
+        assert_eq!(profile.mtu, None);
+        assert_eq!(
+            profile.args().unwrap(),
+            ["--protocol=anyconnect", "--", "https://vpn.example.com"]
+        );
+        profile.dpd_interval = Some(30);
+        profile.reconnect_timeout = Some(0);
+        profile.mtu = Some(1400);
+        profile.disable_dtls = true;
+        let saved = serde_json::to_string(&profile).unwrap();
+        let restored: Profile = serde_json::from_str(&saved).unwrap();
+        assert_eq!(
+            restored.args().unwrap(),
+            [
+                "--protocol=anyconnect",
+                "--no-dtls",
+                "--force-dpd=30",
+                "--reconnect-timeout=0",
+                "--mtu=1400",
+                "--",
+                "https://vpn.example.com",
+            ]
+        );
+    }
+
+    #[test]
+    fn connection_behavior_rejects_out_of_range_values() {
+        for (field, invalid_values) in [
+            ("dpd_interval", vec![0, 1, 3601, u32::MAX]),
+            ("reconnect_timeout", vec![86401, u32::MAX]),
+            ("mtu", vec![0, 575, 65536, u32::MAX]),
+        ] {
+            for value in invalid_values {
+                let mut data = serde_json::json!({"server": "https://vpn.example.com"});
+                data[field] = value.into();
+                let profile: Profile = serde_json::from_value(data).unwrap();
+                assert!(profile.args().is_err(), "{field}={value}");
+            }
         }
     }
 }

@@ -5,17 +5,17 @@ The macOS packages are **ad-hoc signed, without Developer ID or notarization**. 
 ## Download and verify
 
 1. Open the project's [Releases page](https://github.com/eldarsudden/openconnect-ez/releases).
-2. In Apple menu → About This Mac, check the chip/processor. Download `macOS-arm64` for Apple Silicon (M-series), or `macOS-x86_64` for Intel. Download the matching `.sha256` file too. GitHub's automatic Source code archives are for developers, not installable apps.
-3. Put both files in the same folder and verify the checksum in Terminal. For the Apple Silicon 0.3.1 package:
+2. In Apple menu → About This Mac, check the chip/processor. Download the `.dmg` labeled `macOS-arm64` for Apple Silicon (M-series), or `macOS-x86_64` for Intel. Download the matching `.sha256` file too. GitHub's automatic Source code archives are for developers, not installable apps.
+3. Put both files in the same folder and verify the checksum in Terminal. For the Apple Silicon 0.3.2 package:
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 -c OpenConnect-EZ-0.3.1-macOS-arm64.tar.gz.sha256
+   shasum -a 256 -c OpenConnect-EZ-0.3.2-macOS-arm64.dmg.sha256
    ```
 
    For Intel, replace `arm64` with `x86_64`. Continue only if the result is `OK`. A checksum verifies the download against the release's file; it does not prove that the publisher or repository is trustworthy.
 
-4. Double-click the `.tar.gz` to extract it. It contains `OpenConnect EZ.app` and `START-HERE.txt`. Move the complete app to Applications; do not extract or replace its internal helper/resources. OpenConnect, CA certificates, licenses and corresponding sources are included. Homebrew is not required.
+4. Double-click the `.dmg` to mount it. Drag `OpenConnect EZ.app` onto the Applications shortcut, then eject the disk image. The image also contains `START-HERE.txt`. Keep the complete app intact; do not extract or replace its internal helper/resources. OpenConnect, CA certificates, licenses and corresponding sources are included. Homebrew is not required.
 
 You can optionally check the installed bundle's internal signature:
 
@@ -64,7 +64,7 @@ Closing the window keeps the VPN running in the tray. Use Disconnect to stop the
 ## Troubleshooting
 
 - **Wrong CPU type / incompatible architecture:** download the package matching your Mac's chip.
-- **Damaged or incomplete bundle / signature failure:** verify the download, remove that incomplete copy and extract a fresh copy. Do not repair it by re-signing or editing the bundle; the helper checks signatures.
+- **Damaged or incomplete bundle / signature failure:** verify the download, remove that incomplete copy and copy the app again from the verified DMG. Do not repair it by re-signing or editing the bundle; the helper checks signatures.
 - **Authorization cancelled:** open Settings in the app and retry Authorize for this app session.
 - **Keychain access denied after an update:** review the macOS Keychain prompt for this app. Never paste passwords into issue reports.
 - **Certificate rejected:** check the server name, certificate validity and your corporate CA. The Always trust option weakens validation and is off by default.

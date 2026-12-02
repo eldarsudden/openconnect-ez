@@ -15,7 +15,7 @@ sh scripts/bundle.sh
 open "dist/OpenConnect EZ.app"
 ```
 
-The script builds the engine and GUI, signs the bundle ad-hoc, checks signatures, checksums, CA parsing and system-only dylib linkage, and tests relocation to a path containing spaces and an apostrophe. It replaces the previous package only after verification. OpenSSL is static; libxml2, zlib, iconv and other system libraries come from the macOS SDK.
+The script builds the engine and GUI, signs the bundle ad-hoc, checks signatures, checksums, CA parsing and system-only dylib linkage, and tests relocation to a path containing spaces and an apostrophe. It replaces the previous app only after verification, then creates a compressed read-only `dist/OpenConnect-EZ-<version>-macOS-<arch>.dmg` and a `.dmg.sha256` checksum. The image includes an Applications shortcut and `START-HERE.txt`; packaging mounts it read-only and verifies its bundled app before replacing the previous image. OpenSSL is static; libxml2, zlib, iconv and other system libraries come from the macOS SDK.
 
 With all sources and Cargo dependencies cached:
 
@@ -49,7 +49,7 @@ Project repository: [eldarsudden/openconnect-ez](https://github.com/eldarsudden/
 
 The Desktop builds workflow runs on pushes, pull requests and manual dispatch. It checks publication contents, validates workflows with actionlint and scans the complete Git history with Gitleaks before building Apple Silicon and Intel macOS packages. Experimental Linux/Windows jobs run only when explicitly selected during manual dispatch. Scanner binaries are version-pinned and SHA-256 checked. A native Windows job checks the engine and helper diagnostics, resource relocation and the Wintun signature. It does not initiate a VPN, request elevation or access real credentials. macOS tests use `python3 scripts/test_macos.py`, which ad-hoc signs each test executable before the helper signature checks (required on Intel too).
 
-Actions are pinned by commit SHA, the workflow token has read-only contents permission, and checkout does not persist Git credentials. Build jobs use GitHub-hosted runners and require no repository secrets. CI artifacts expire after 14 days. Version tags matching Cargo.toml publish verified macOS packages and checksums to GitHub Releases after both architectures pass; only the release job receives contents-write permission. The macOS artifact contains a tar archive to preserve executable permissions and signatures. Keep engine licenses and sources in every artifact.
+Actions are pinned by commit SHA, the workflow token has read-only contents permission, and checkout does not persist Git credentials. Build jobs use GitHub-hosted runners and require no repository secrets. CI artifacts expire after 14 days. Version tags matching Cargo.toml publish verified macOS packages and checksums to GitHub Releases after both architectures pass; only the release job receives contents-write permission. The macOS artifact contains a DMG and its SHA-256 sidecar; the disk image preserves executable permissions and signatures. Keep engine licenses and sources in every artifact.
 
 To prepare a clean source archive without caches, local notes, profiles or built applications:
 

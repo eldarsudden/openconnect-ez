@@ -4,17 +4,18 @@ This application is ad-hoc signed, without an Apple Developer ID or notarization
 macOS may block the first launch. The signature checks bundle integrity; it does
 not establish a verified publisher identity or mean Apple approved the app.
 
-1. Download the matching macOS archive AND its .sha256 file from:
+1. Download the matching macOS DMG AND its .sha256 file from:
    https://github.com/eldarsudden/openconnect-ez/releases
    Choose arm64 for Apple Silicon (M-series), x86_64 for an Intel Mac.
 
 2. In Terminal, change to your download folder and check the matching checksum:
-   shasum -a 256 -c OpenConnect-EZ-0.3.1-macOS-arm64.tar.gz.sha256
+   shasum -a 256 -c OpenConnect-EZ-__APP_VERSION__-macOS-arm64.dmg.sha256
    For Intel, replace arm64 with x86_64. Continue only if it reports OK.
    Checksums detect corruption; download both files from the intended release.
 
-3. Extract the .tar.gz in Finder, then move the complete OpenConnect EZ.app
-   to Applications. Keep its bundled engine, sources and licenses intact.
+3. Open the .dmg in Finder and drag OpenConnect EZ.app onto the Applications
+   shortcut. Eject the disk image, then launch the app from Applications.
+   Keep its bundled engine, sources and licenses intact.
 
 4. Try to open the app once. If macOS blocks an unverified developer or an
    unnotarized app, dismiss the message. Open System Settings > Privacy &

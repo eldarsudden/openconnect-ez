@@ -24,6 +24,21 @@ An OTP request restores the main window and opens a masked modal input. Send OTP
 
 Settings → Startup connection selects a saved Batch mode profile. Startup makes one connection attempt after helper authorization and hides the window if a tray is available. OTP restores it; connection failure shows diagnostics. Removing the profile or disabling its Batch mode/password storage disables startup connection when saved.
 
+## Connection behavior
+
+The **Connection behavior** section is collapsed by default. Settings belong to each profile and can be changed while disconnected. Leave **Custom** unchecked to use the existing OpenConnect/server defaults. Existing profiles keep their behavior.
+
+| Setting | Default | Custom values and effect |
+| --- | --- | --- |
+| DPD interval | Server default | 2–3600 seconds; passes `--force-dpd` to check peer reachability at the chosen interval. |
+| Reconnect timeout | 300 seconds | 0–86400 seconds; passes `--reconnect-timeout` to set the retry window after a recoverable connection loss. Zero allows one immediate attempt without further retries. |
+| Tunnel MTU | Automatic | 576–65535 bytes; passes `--mtu` to request a tunnel packet size from the server. IPv6 requires at least 1280. Reduce only when troubleshooting stalled transfers or unreachable sites. |
+| Disable DTLS / UDP | Off | Passes `--no-dtls` to disable DTLS/ESP and use TLS when UDP is blocked or unstable. This may reduce performance. |
+
+DPD and transport keepalive are different from user traffic. A custom DPD interval does not guarantee prevention of a server idle timeout. OpenConnect uses the server's transport keepalive settings; there is no separate keepalive-interval option in the bundled version. Server idle/session limits remain under the VPN administrator's control. A server disconnect such as `Idle Timeout` followed by `BYE` / `Server request` can require a new login and OTP; the reconnect timeout does not force a new authenticated session.
+
+These controls use the unchanged bundled engine. See the [OpenConnect manual](https://www.infradead.org/openconnect/manual.html) and [Cisco's explanation of DPD, keepalive and inactivity timers](https://www.cisco.com/c/en/us/support/docs/security/anyconnect-secure-mobility-client/116312-qanda-anyconnect-00.html).
+
 ## Certificates, routes and DNS
 
 OpenConnect checks certificates against the bundled Mozilla CA set. `--no-system-trust` prevents accidental dependence on OpenSSL trust files on the build machine. A profile's custom CA file replaces the bundled set. Certificates from macOS Keychain are not imported automatically.
