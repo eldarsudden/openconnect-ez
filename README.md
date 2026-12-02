@@ -2,7 +2,7 @@
 
 A native Rust desktop interface for [OpenConnect](https://www.infradead.org/openconnect/), built with egui/eframe. The application bundles the unchanged VPN engine, its runtime dependencies, network scripts, CA certificates, licenses and corresponding sources. End users do not need Homebrew or a separate OpenConnect installation.
 
-macOS is the primary tested platform. Linux and Windows support in **0.3.0 is experimental**: build workflows are prepared, but native VPN connections, UAC/polkit, OTP and tray behavior still need testing on those operating systems. Version 0.3.0 publishes macOS packages; Linux and Windows are not included in that release. A successful CI build is not a VPN interoperability or security certification.
+macOS is the primary tested platform. Linux and Windows support in **0.3.0 is experimental**: build workflows are prepared, but native VPN connections, UAC/polkit, OTP and tray behavior still need testing on those operating systems. Version 0.3.1 publishes macOS packages; Linux and Windows are not included in that release. A successful CI build is not a VPN interoperability or security certification.
 
 ## Features
 
@@ -125,7 +125,7 @@ Every distributed package contains the applicable licenses and corresponding eng
 
 Project repository: [eldarsudden/openconnect-ez](https://github.com/eldarsudden/openconnect-ez).
 
-The Desktop builds workflow runs on pushes, pull requests and manual dispatch. It checks publication contents, validates workflows with actionlint and scans the complete Git history with Gitleaks before building Apple Silicon and Intel macOS packages. Experimental Linux/Windows jobs run only when explicitly selected during manual dispatch. Scanner binaries are version-pinned and SHA-256 checked. A native Windows job checks the engine and helper diagnostics, resource relocation and the Wintun signature. It does not initiate a VPN, request elevation or access real credentials.
+The Desktop builds workflow runs on pushes, pull requests and manual dispatch. It checks publication contents, validates workflows with actionlint and scans the complete Git history with Gitleaks before building Apple Silicon and Intel macOS packages. Experimental Linux/Windows jobs run only when explicitly selected during manual dispatch. Scanner binaries are version-pinned and SHA-256 checked. A native Windows job checks the engine and helper diagnostics, resource relocation and the Wintun signature. It does not initiate a VPN, request elevation or access real credentials. macOS tests use `python3 scripts/test_macos.py`, which ad-hoc signs each test executable before the helper signature checks (required on Intel too).
 
 Actions are pinned by commit SHA, the workflow token has read-only contents permission, and checkout does not persist Git credentials. Build jobs use GitHub-hosted runners and require no repository secrets. CI artifacts expire after 14 days. Version tags matching Cargo.toml publish verified macOS packages and checksums to GitHub Releases after both architectures pass; only the release job receives contents-write permission. The macOS artifact contains a tar archive to preserve executable permissions and signatures. Keep engine licenses and sources in every artifact.
 

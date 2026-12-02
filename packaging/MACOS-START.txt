@@ -9,7 +9,7 @@ not establish a verified publisher identity or mean Apple approved the app.
    Choose arm64 for Apple Silicon (M-series), x86_64 for an Intel Mac.
 
 2. In Terminal, change to your download folder and check the matching checksum:
-   shasum -a 256 -c OpenConnect-EZ-0.3.0-macOS-arm64.tar.gz.sha256
+   shasum -a 256 -c OpenConnect-EZ-0.3.1-macOS-arm64.tar.gz.sha256
    For Intel, replace arm64 with x86_64. Continue only if it reports OK.
    Checksums detect corruption; download both files from the intended release.
 
@@ -41,3 +41,10 @@ Full instructions and troubleshooting:
 https://github.com/eldarsudden/openconnect-ez/blob/main/MACOS.md
 Apple's guidance:
 https://support.apple.com/en-us/102445
+
+Terminal alternative after verifying the download:
+  xattr -r -d com.apple.quarantine "/Applications/OpenConnect EZ.app"
+  open "/Applications/OpenConnect EZ.app"
+This removes quarantine only for the named app and its contents. It does not
+replace the ad-hoc signature used by the helper. No Developer ID is required.
+If the attribute is already absent, xattr may report "No such xattr".

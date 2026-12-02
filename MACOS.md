@@ -6,11 +6,11 @@ The macOS packages are **ad-hoc signed, without Developer ID or notarization**. 
 
 1. Open the project's [Releases page](https://github.com/eldarsudden/openconnect-ez/releases).
 2. In Apple menu → About This Mac, check the chip/processor. Download `macOS-arm64` for Apple Silicon (M-series), or `macOS-x86_64` for Intel. Download the matching `.sha256` file too. GitHub's automatic Source code archives are for developers, not installable apps.
-3. Put both files in the same folder and verify the checksum in Terminal. For the Apple Silicon 0.3.0 package:
+3. Put both files in the same folder and verify the checksum in Terminal. For the Apple Silicon 0.3.1 package:
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 -c OpenConnect-EZ-0.3.0-macOS-arm64.tar.gz.sha256
+   shasum -a 256 -c OpenConnect-EZ-0.3.1-macOS-arm64.tar.gz.sha256
    ```
 
    For Intel, replace `arm64` with `x86_64`. Continue only if the result is `OK`. A checksum verifies the download against the release's file; it does not prove that the publisher or repository is trustworthy.
@@ -37,6 +37,19 @@ For an ordinary warning that the developer cannot be verified or Apple cannot ch
 On macOS 12, use System Preferences → Security & Privacy → General → Open Anyway. These steps follow [Apple's instructions for opening an unnotarized app](https://support.apple.com/en-us/102445). The wording can vary by macOS version. This is a per-app exception; there is no need to disable Gatekeeper globally or remove quarantine from every downloaded file.
 
 If Open Anyway is absent, repeat the blocked launch and check the settings promptly. A managed/work Mac may prohibit exceptions; ask its administrator. If macOS says the application will damage your computer, has known malware or was moved to the Trash, stop and investigate rather than treating that as the usual developer warning.
+
+## Terminal alternative: remove quarantine for this app
+
+After verifying the release checksum and trusting the download, you can remove the quarantine attribute from this specific app instead of using Open Anyway:
+
+```sh
+xattr -r -d com.apple.quarantine "/Applications/OpenConnect EZ.app"
+open "/Applications/OpenConnect EZ.app"
+```
+
+This changes only the quarantine attribute for the named app and its contents; it does not disable Gatekeeper system-wide. If the attribute is already absent, `xattr` may report `No such xattr`. A managed Mac can still enforce restrictions.
+
+Developer ID and notarization are not required for this manual procedure. The distributed app retains its free ad-hoc signature: the helper uses it for peer/bundle validation. Removing quarantine does not create, repair or replace that signature. Do not remove all extended attributes or re-sign the bundle to work around an integrity failure.
 
 ## Administrator authorization and VPN login
 

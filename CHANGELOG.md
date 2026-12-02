@@ -1,6 +1,14 @@
 # Changelog
 
+## 0.3.1 — 2026-12-02
+
+- Sign macOS test binaries ad-hoc before running helper identity checks, including on Intel; preserve the signature checks themselves.
+- Allow a bounded 15 seconds for the fixture cleanup process to exit on loaded CI runners.
+- Document the per-app `xattr` quarantine-removal alternative alongside Open Anyway.
+
 ## 0.3.0 — 2026-12-02
+
+The initial tag's Intel checks failed before package publication; no binary release was published.
 
 - Add experimental Linux adapters for polkit, Secret Service and GTK/AppIndicator, and Windows adapters for UAC, Credential Manager and a hidden console.
 - Add platform-specific configuration paths and bundled unchanged OpenConnect engine builds, Linux `.deb` and Windows NSIS packaging, and GitHub CI. Native connections and complete target-platform behavior remain unverified.

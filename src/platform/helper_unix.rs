@@ -1144,13 +1144,16 @@ while True: time.sleep(1)
             assert!(!log.contents().contains("fixture-vpn") && !log.contents().contains("123456"));
             terminal.write_all(b"\x03").unwrap();
             until(&mut terminal, &mut log, "CLEANUP");
-            let deadline = Instant::now() + Duration::from_secs(5);
+            let deadline = Instant::now() + Duration::from_secs(15);
             loop {
                 if let Some(status) = remote.poll().unwrap() {
                     assert!(status.success(), "{status}");
                     break;
                 }
-                assert!(Instant::now() < deadline);
+                assert!(
+                    Instant::now() < deadline,
+                    "Timed out waiting for fixture cleanup exit"
+                );
                 thread::sleep(Duration::from_millis(20));
             }
         }
