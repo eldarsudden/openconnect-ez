@@ -10,6 +10,7 @@ macOS is the current release target, with Apple Silicon and Intel builds. Linux 
 - Password storage in the system credential store, optional Batch mode and manual MFA/OTP.
 - Per-profile routes, DNS, client certificates and CA settings.
 - Tray controls, connection status and duration, and light/dark/system themes.
+- UTF-8 support.
 
 OpenConnect handles VPN protocols, TLS and tunnel management without modifications.
 
