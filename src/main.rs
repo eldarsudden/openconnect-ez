@@ -816,15 +816,19 @@ impl App {
                 });
                 return (None, footer.response.rect);
             }
-            ui.horizontal(|ui| {
-                ui.heading("OpenConnect EZ");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if sidebar_toggle(ui, false).clicked() {
-                        self.profiles_collapsed = true;
-                        ui.ctx().request_repaint();
-                    }
-                });
-            });
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), 28.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.heading("OpenConnect EZ");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if sidebar_toggle(ui, false).clicked() {
+                            self.profiles_collapsed = true;
+                            ui.ctx().request_repaint();
+                        }
+                    });
+                },
+            );
             ui.add_space(24.0);
             ui.label(RichText::new("PROFILES").small().strong());
             let list_bottom = footer.response.rect.top() - 10.0;
