@@ -1,12 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.5 — 2026-12-03
 
 - Load DejaVu Sans and Mono on Linux and declare the font package dependency to preserve Cyrillic and interface symbols.
 - Build and test Linux x86_64 on Ubuntu 24.04 in regular CI, verify installation of the bundled .deb, and publish it with SHA-256 checksums alongside macOS release packages. Native VPN, polkit and desktop integration remain unverified.
-
-## 0.3.5 — 2026-12-03
-
+- The Linux package added to this release was built from [18a1165](https://github.com/eldarsudden/openconnect-ez/commit/18a11651b4ad96ebd1f9f7b386b4b5326d18d6dd); the original macOS packages remain unchanged.
 - Nest the collapsed Connection behavior section inside Connection settings.
 - Add a per-profile Debug checkbox in Session output to enable verbose OpenConnect logging for subsequent connections; default to off.
 
