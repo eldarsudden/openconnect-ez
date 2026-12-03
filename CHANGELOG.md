@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reserve a scrollbar gutter with a 4 px gap beside profile buttons and inset sidebar buttons so hover outlines remain fully visible.
+
+- Use the same 28 px height for buttons throughout the interface.
+
 - Show the profile name in the connection heading and match the sidebar footer bottom inset to its top inset.
 
 - Collapse the profiles sidebar into a narrow icon rail using vector menu-open/menu-close buttons. Keep Add profile and Settings buttons stacked vertically with text labels in expanded mode and icons in compact mode, hide captions in compact mode, and let connection settings and Session output fill the freed width.
