@@ -27,6 +27,8 @@ use session::{Output, Session};
 use std::time::{Duration, Instant};
 use zeroize::Zeroize;
 
+const SECTION_TOP_INSET: i8 = 12;
+
 fn format_duration(duration: Duration) -> String {
     let seconds = duration.as_secs();
     format!(
@@ -729,7 +731,7 @@ impl App {
                 2.0 + 2.0 * ui.text_style_height(&egui::TextStyle::Small)
             };
             // Include spacing around the button group and before the bottom inset.
-            let actions_top_padding = 12.0;
+            let actions_top_padding = f32::from(SECTION_TOP_INSET);
             let footer_height = actions_top_padding
                 + 56.0
                 + 3.0 * ui.spacing().item_spacing.y
@@ -1187,7 +1189,7 @@ impl App {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             let output_height = (ui.available_height() * 0.38).clamp(210.0, 320.0);
             let mut output_frame = egui::Frame::side_top_panel(ui.style());
-            output_frame.inner_margin.top = 12;
+            output_frame.inner_margin.top = SECTION_TOP_INSET;
             let settings_margin = egui::Margin {
                 right: output_frame.inner_margin.right,
                 ..Default::default()
@@ -1199,7 +1201,9 @@ impl App {
                 .show_inside(ui, |ui| self.terminal(ui));
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                ui.set_max_width((ui.available_width() - 8.0).max(0.0));
+                ui.set_max_width(
+                    (ui.available_width() - f32::from(settings_margin.right)).max(0.0),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.profile_actions(ui);
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -1216,10 +1220,7 @@ impl App {
             let section_spacing = ui.spacing().item_spacing.y;
             ui.spacing_mut().item_spacing.y = 4.0;
             egui::Frame::NONE
-                .inner_margin(egui::Margin {
-                    right: 8,
-                    ..Default::default()
-                })
+                .inner_margin(settings_margin)
                 .show(ui, |ui| {
                     ui.with_layout(egui::Layout::top_down(egui::Align::RIGHT), |ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
