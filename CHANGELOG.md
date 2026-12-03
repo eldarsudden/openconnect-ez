@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Load DejaVu Sans and Mono on Linux and declare the font package dependency to preserve Cyrillic and interface symbols.
 - Build and test Linux x86_64 on Ubuntu 24.04 in regular CI, verify installation of the bundled .deb, and publish it with SHA-256 checksums alongside macOS release packages. Native VPN, polkit and desktop integration remain unverified.
 
 ## 0.3.5 — 2026-12-03

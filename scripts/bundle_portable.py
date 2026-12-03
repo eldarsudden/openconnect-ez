@@ -59,7 +59,7 @@ def main():
             deb_arch = {'x86_64':'amd64', 'aarch64':'arm64'}[arch]
             root = staging/'root'
             (root/'DEBIAN').mkdir()
-            (root/'DEBIAN/control').write_text(f'Package: openconnect-ez\nVersion: {version}\nArchitecture: {deb_arch}\nMaintainer: OpenConnect EZ contributors\nDepends: libc6 (>= 2.36), libgcc-s1, libgtk-3-0, libayatana-appindicator3-1, libxml2, zlib1g, libsecret-tools, policykit-1, iproute2, xdg-utils\nRecommends: gnome-keyring, systemd-resolved\nSection: net\nPriority: optional\nDescription: Rust desktop interface with bundled OpenConnect VPN engine\n')
+            (root/'DEBIAN/control').write_text(f'Package: openconnect-ez\nVersion: {version}\nArchitecture: {deb_arch}\nMaintainer: OpenConnect EZ contributors\nDepends: libc6 (>= 2.36), libgcc-s1, libgtk-3-0, libayatana-appindicator3-1, libxml2, zlib1g, libsecret-tools, policykit-1, iproute2, xdg-utils, fonts-dejavu-core\nRecommends: gnome-keyring, systemd-resolved\nSection: net\nPriority: optional\nDescription: Rust desktop interface with bundled OpenConnect VPN engine\n')
             applications = root/'usr/share/applications'; applications.mkdir(parents=True)
             shutil.copy2(ROOT/'packaging/openconnect-ez.desktop', applications/'openconnect-ez.desktop')
             icons = root/'usr/share/icons/hicolor/256x256/apps'; icons.mkdir(parents=True)

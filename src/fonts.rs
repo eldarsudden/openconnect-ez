@@ -14,10 +14,24 @@ impl egui::Plugin for AtlasLimit {
 }
 
 fn definitions() -> egui::FontDefinitions {
+    #[cfg(target_os = "macos")]
     let sources = [
-        ("macos-ui", "/System/Library/Fonts/Supplemental/Arial.ttf"),
-        ("macos-log", "/System/Library/Fonts/Menlo.ttc"),
+        ("system-ui", "/System/Library/Fonts/Supplemental/Arial.ttf"),
+        ("system-log", "/System/Library/Fonts/Menlo.ttc"),
     ];
+    #[cfg(target_os = "linux")]
+    let sources = [
+        (
+            "system-ui",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ),
+        (
+            "system-log",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        ),
+    ];
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let sources: [(&str, &str); 0] = [];
     let loaded: Vec<_> = sources
         .iter()
         .filter_map(|(name, path)| std::fs::read(path).ok().map(|data| (*name, data)))
@@ -25,7 +39,7 @@ fn definitions() -> egui::FontDefinitions {
     // Avoid parsing four unused bundled fonts (including two emoji fonts) on
     // top of the system fonts. Retain the bundled fallback if a system font is
     // unavailable, so installation differences never leave the UI without text.
-    let mut fonts = if loaded.len() == sources.len() {
+    let mut fonts = if !sources.is_empty() && loaded.len() == sources.len() {
         egui::FontDefinitions::empty()
     } else {
         egui::FontDefinitions::default()
@@ -43,7 +57,7 @@ fn definitions() -> egui::FontDefinitions {
         }
     }
     if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional)
-        && let Some(index) = family.iter().position(|name| name == "macos-ui")
+        && let Some(index) = family.iter().position(|name| name == "system-ui")
     {
         let ui_font = family.remove(index);
         family.insert(0, ui_font);

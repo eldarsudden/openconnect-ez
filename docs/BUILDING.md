@@ -34,7 +34,7 @@ Build on Linux; Debian 12 is a useful baseline for older glibc compatibility. Pa
 ```sh
 sudo apt-get update
 sudo apt-get install -y build-essential python3 perl cmake pkg-config \
-  libgtk-3-dev libayatana-appindicator3-dev libxml2-dev libsecret-tools \
+  libgtk-3-dev libayatana-appindicator3-dev libxml2-dev libsecret-tools fonts-dejavu-core \
   gcc-mingw-w64-x86-64 nsis
 rustup target add x86_64-pc-windows-gnu
 python3 scripts/bundle_portable.py
@@ -81,6 +81,6 @@ GitHub release descriptions come directly from the matching version section in C
 
 ## Experimental Linux and Windows installation
 
-CI Linux packages target Ubuntu 24.04 x86_64; older distributions are not supported by these binaries. Linux packages install into `/opt/openconnect-ez`. Install the `.deb` with `sudo apt install ./OpenConnect-EZ-<version>-linux-x86_64.deb`. A graphical polkit agent and a Secret Service provider, such as GNOME Keyring, are needed for authorization and password storage. GNOME also needs AppIndicator shell support for the tray. Without an available tray the app must not hide into an inaccessible window.
+CI Linux packages target Ubuntu 24.04 x86_64; older distributions are not supported by these binaries. Linux packages install into `/opt/openconnect-ez` and depend on DejaVu fonts for Cyrillic and interface symbols. Install the `.deb` with `sudo apt install ./OpenConnect-EZ-<version>-linux-x86_64.deb`. A graphical polkit agent and a Secret Service provider, such as GNOME Keyring, are needed for authorization and password storage. GNOME also needs AppIndicator shell support for the tray. Without an available tray the app must not hide into an inaccessible window.
 
 Windows packages use an administrator-run NSIS installer and a temporary UAC helper. Keep the installation in a protected directory such as Program Files: the elevated helper rejects a user-writable application/runtime. The GUI stays unprivileged; VPN credentials use Credential Manager. The engine uses a hidden native console, checks `ENABLE_ECHO_INPUT` before secret input, and disconnects with Ctrl+C. Wintun is included; the application's installer is not currently Authenticode-signed.
