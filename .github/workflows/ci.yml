@@ -34,6 +34,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: python3 scripts/prepare_publication.py --check
+      - run: python3 scripts/release_notes.py
       - name: Validate workflows and scan Git history for secrets
         run: |
           tool_dir="$RUNNER_TEMP/publication-tools"
@@ -215,6 +216,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           (cd release-assets && sha256sum --check ./*.sha256)
+          python3 scripts/release_notes.py > "$RUNNER_TEMP/release-notes.md"
           gh release create "$GITHUB_REF_NAME" release-assets/* \
             --verify-tag --title "OpenConnect EZ $GITHUB_REF_NAME for macOS" \
-            --notes-file packaging/release-notes.md
+            --notes-file "$RUNNER_TEMP/release-notes.md"

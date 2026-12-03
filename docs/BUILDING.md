@@ -77,6 +77,8 @@ Tests use fixture processes and environment inspection without changing host rou
 
 The GUI version comes from Cargo.toml and is shown in Settings and `--version`. macOS packaging copies it into CFBundleShortVersionString and checks the match; CFBundleVersion is incremented separately. See [CHANGELOG.md](../CHANGELOG.md).
 
+GitHub release descriptions come directly from the matching version section in CHANGELOG.md. Preview the current description with `python3 scripts/release_notes.py`; CI rejects missing, empty or duplicate sections. Include all changes since the last published release in that section.
+
 ## Experimental Linux and Windows installation
 
 Linux packages install into `/opt/openconnect-ez`. Install the `.deb` with `sudo apt install ./OpenConnect-EZ-<version>-linux-x86_64.deb`. A graphical polkit agent and a Secret Service provider, such as GNOME Keyring, are needed for authorization and password storage. GNOME also needs AppIndicator shell support for the tray. Without an available tray the app must not hide into an inaccessible window.

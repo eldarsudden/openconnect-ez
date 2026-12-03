@@ -54,7 +54,8 @@ the user in their preferred language. Do not spawn agents unless requested.
 
 - Cargo.toml is the GUI version source; update Cargo.lock with version changes.
   Increase CFBundleVersion in packaging/Info.plist for each release and maintain
-  CHANGELOG.md. Engine and GUI versions are independent.
+  CHANGELOG.md. Generate GitHub release descriptions from that version's
+  CHANGELOG.md section using scripts/release_notes.py. Engine and GUI versions are independent.
 - Build macOS with scripts/bundle.sh without Homebrew or system package changes.
   Only macOS system dylibs are allowed for the engine; link OpenSSL statically.
 - Build Linux and Windows using scripts/bundle_portable.py on Linux, with MinGW

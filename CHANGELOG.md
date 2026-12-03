@@ -3,19 +3,21 @@
 ## 0.3.4 — 2026-12-03
 
 - Make long profile lists vertically scrollable, keep sidebar actions pinned, and reveal newly added profiles.
-
-## 0.3.3 — 2026-12-03
-
-Publication was cancelled before packages were released; the following changes ship in 0.3.4.
-
 - Use Metal on macOS with a shorter frame queue, low-power adapter preference and memory-oriented allocations; retain OpenGL on Linux and Windows.
 - Release macOS Metal surfaces, renderer and device resources while hidden/minimized, and restore cached textures when reopened.
 - Skip building hidden or minimized profile/settings/output widgets while continuing VPN, helper, tray, OTP and shutdown processing.
 - Add GitHub/Release links and an on-demand stable-version check in Settings, with architecture-specific DMG downloads through the browser.
 - Keep settings text clipped above the pinned Session output panel, with a clear gap between the sections.
 - Replace Custom checkboxes with optional numeric fields and default placeholders; vertically align form labels and fields.
+- Keep the Password field at the same height as the other text fields.
 - Display connection duration as HH:MM:SS, including durations longer than 24 hours.
 - Generate intermediate icon PNGs under the ignored target directory instead of source assets.
+
+Packages are ad-hoc signed, without Developer ID or notarization. See the [macOS installation instructions](https://github.com/eldarsudden/openconnect-ez/blob/main/MACOS.md) for checksum verification and first launch.
+
+## 0.3.3 — 2026-12-03
+
+Publication was cancelled before packages were released; its changes ship in 0.3.4.
 
 ## 0.3.2 — 2026-12-03
 
