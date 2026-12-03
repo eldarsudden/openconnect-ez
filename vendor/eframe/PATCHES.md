@@ -19,6 +19,8 @@ The default is false; other backends and platforms retain upstream behavior.
 
 Modified upstream files: `Cargo.toml`, `src/epi.rs`, `src/native/mod.rs`, and
 `src/native/wgpu_integration.rs`. Added `src/native/wgpu_suspension.rs`.
+`src/native/glow_integration.rs` also uses the existing viewport callback type
+alias to pass Clippy when building the Linux/Windows OpenGL backend.
 
 Example home paths in `src/native/file_storage.rs` and
 `src/web/web_logger.rs` are anonymized for the publication guard.
