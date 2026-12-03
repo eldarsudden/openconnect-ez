@@ -6,7 +6,7 @@ For installation, first-launch approval and system authorization, see [macOS set
 
 Add a profile with a full HTTPS URL such as `https://vpn.example.com`; select the protocol and fill in the login fields. To remember the VPN password, enable its credential-storage checkbox and save the profile. Otherwise the password is held temporarily in memory.
 
-Use the menu button beside OpenConnect EZ to collapse the profiles sidebar into a narrow icon rail. Connection settings and Session output expand into the freed space. The menu button restores the previous sidebar width; Add profile and Settings remain available as compact buttons stacked at the bottom, with hover labels. Compact mode hides the title and caption.
+Use the menu button beside OpenConnect EZ to collapse the profiles sidebar into a narrow icon rail. Connection settings and Session output expand into the freed space. The menu button restores the previous sidebar width; Add profile and Settings remain stacked at the bottom, with text labels in the expanded sidebar and icon-only buttons with hover labels in compact mode. Compact mode hides the title and caption.
 
 Click Connect and answer requests in Session output, or use Batch mode. Use Send saved VPN password only at the VPN password prompt. Clear Secret for nonsecret choices such as a group number or `yes/no`; secret input requires terminal echo to be disabled.
 

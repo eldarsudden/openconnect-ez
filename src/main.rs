@@ -105,6 +105,23 @@ fn compact_button(ui: &mut egui::Ui, button: egui::Button<'_>, label: &str) -> e
     response.on_hover_text(label).on_disabled_hover_text(label)
 }
 
+fn sidebar_action(
+    ui: &mut egui::Ui,
+    icon: &egui::TextureHandle,
+    label: &'static str,
+    compact: bool,
+) -> egui::Response {
+    if compact {
+        compact_button(ui, icon_button(icon), label)
+    } else {
+        ui.scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(4.0, 4.0);
+            ui.add_sized([ui.available_width(), 28.0], action_button(label, icon))
+        })
+        .inner
+    }
+}
+
 fn sidebar_toggle(ui: &mut egui::Ui, collapsed: bool) -> egui::Response {
     let label = if collapsed {
         "Show profiles"
@@ -752,7 +769,7 @@ impl App {
                         egui::Layout::top_down(alignment),
                         |ui| {
                             ui.add_enabled_ui(self.session.is_none() && !self.load_failed, |ui| {
-                                if compact_button(ui, icon_button(&self.add_icon), "Add profile")
+                                if sidebar_action(ui, &self.add_icon, "Add profile", compact)
                                     .clicked()
                                 {
                                     self.config.profiles.push(profile::Profile::default());
@@ -762,7 +779,7 @@ impl App {
                                     self.reveal_selected_profile = true;
                                 }
                             });
-                            if compact_button(ui, icon_button(&self.settings_icon), "Settings")
+                            if sidebar_action(ui, &self.settings_icon, "Settings", compact)
                                 .clicked()
                             {
                                 self.settings = !self.settings;
