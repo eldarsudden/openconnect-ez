@@ -85,6 +85,78 @@ fn help_hint(ui: &mut egui::Ui, text: &str) {
     response.on_hover_text(text).on_disabled_hover_text(text);
 }
 
+fn icon_button(icon: &egui::TextureHandle) -> egui::Button<'_> {
+    egui::Button::image(egui::Image::new(icon).fit_to_exact_size(egui::vec2(20.0, 20.0)))
+        .image_tint_follows_text_color(true)
+}
+
+fn compact_button(ui: &mut egui::Ui, button: egui::Button<'_>, label: &str) -> egui::Response {
+    let response = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(4.0, 4.0);
+            ui.add_sized([28.0, 28.0], button.frame(false))
+        })
+        .inner;
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+    });
+    response.on_hover_text(label).on_disabled_hover_text(label)
+}
+
+fn sidebar_toggle(ui: &mut egui::Ui, collapsed: bool) -> egui::Response {
+    let label = if collapsed {
+        "Show profiles"
+    } else {
+        "Hide profiles"
+    };
+    let response = compact_button(ui, egui::Button::new(""), label);
+    let rect = response.rect;
+    let color = ui.style().interact(&response).fg_stroke.color;
+    let origin = rect.center() - egui::vec2(12.0, 12.0);
+    // MDI menu-open/menu-close reference geometry, kept as vectors at every scale.
+    let (outer_width, middle_width) = if collapsed {
+        (13.0, 15.0)
+    } else {
+        (16.0, 13.0)
+    };
+    for (right, top) in [
+        (outer_width, 6.0),
+        (middle_width, 11.0),
+        (outer_width, 16.0),
+    ] {
+        ui.painter().rect_filled(
+            egui::Rect::from_min_max(
+                origin + egui::vec2(3.0, top),
+                origin + egui::vec2(right, top + 2.0),
+            ),
+            0.0,
+            color,
+        );
+    }
+    let arrow = if collapsed {
+        [
+            [[16.0, 7.0], [14.58, 8.39], [18.14, 12.0], [21.0, 12.0]],
+            [[18.14, 12.0], [14.58, 15.61], [16.0, 17.0], [21.0, 12.0]],
+        ]
+    } else {
+        [
+            [[21.0, 8.39], [19.59, 7.0], [14.58, 12.0], [17.44, 12.0]],
+            [[14.58, 12.0], [19.59, 17.0], [21.0, 15.61], [17.44, 12.0]],
+        ]
+    };
+    for polygon in arrow {
+        ui.painter().add(egui::Shape::convex_polygon(
+            polygon
+                .into_iter()
+                .map(|[x, y]| origin + egui::vec2(x, y))
+                .collect(),
+            color,
+            egui::Stroke::NONE,
+        ));
+    }
+    response
+}
+
 fn form_row(ui: &mut egui::Ui, label: &str, field: impl FnOnce(&mut egui::Ui)) {
     let width = ui.available_width();
     let label_width = (width * 0.25).clamp(90.0, 160.0);
@@ -112,6 +184,8 @@ fn form_row(ui: &mut egui::Ui, label: &str, field: impl FnOnce(&mut egui::Ui)) {
 struct App {
     config: Config,
     selected: usize,
+    profiles_collapsed: bool,
+    reveal_selected_profile: bool,
     pending_delete: Option<String>,
     delete_icon: egui::TextureHandle,
     connect_icon: egui::TextureHandle,
@@ -254,6 +328,8 @@ impl App {
         Self {
             config,
             selected,
+            profiles_collapsed: false,
+            reveal_selected_profile: false,
             pending_delete: None,
             delete_icon: load_action_icon(
                 ctx,
@@ -624,98 +700,133 @@ impl App {
     fn profiles(
         &mut self,
         ctx: &egui::Context,
-    ) -> egui::InnerResponse<(egui::scroll_area::ScrollAreaOutput<()>, egui::Rect)> {
-        let font = egui::TextStyle::Button.resolve(&ctx.style());
-        let labels_width: f32 = ["Add profile", "Settings"]
-            .iter()
-            .map(|label| {
-                ctx.fonts_mut(|fonts| {
-                    fonts
-                        .layout_no_wrap((*label).into(), font.clone(), Color32::WHITE)
-                        .size()
-                        .x
-                })
-            })
-            .sum();
-        let min_width = (labels_width + 2.0 * (20.0 + 6.0 + 12.0) + 6.0 + 16.0).ceil();
-        egui::SidePanel::left("profiles")
-            .default_width(min_width)
-            .min_width(min_width)
-            .max_width((ctx.content_rect().width() - 520.0).max(min_width))
-            .resizable(true)
-            .show(ctx, |ui| {
-                let mut reveal_selected = false;
-                // Reserve the footer before the list, so adding profiles can
-                // never push the actions outside the native window.
-                let footer_height =
-                    36.0 + 10.0 + 2.0 * ui.text_style_height(&egui::TextStyle::Small) + 16.0;
-                let footer = egui::TopBottomPanel::bottom("profiles_footer")
-                    .frame(egui::Frame::NONE)
-                    .exact_height(footer_height)
-                    .show_inside(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().button_padding = egui::vec2(6.0, 8.0);
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            if ui
-                                .add_enabled(
-                                    self.session.is_none() && !self.load_failed,
-                                    action_button("Add profile", &self.add_icon),
-                                )
-                                .clicked()
-                            {
-                                self.config.profiles.push(profile::Profile::default());
-                                self.selected = self.config.profiles.len() - 1;
-                                self.dirty = true;
-                                self.message = "Unsaved changes".into();
-                                reveal_selected = true;
-                            }
-                            if ui
-                                .add(action_button("Settings", &self.settings_icon))
+    ) -> egui::InnerResponse<(Option<egui::scroll_area::ScrollAreaOutput<()>>, egui::Rect)> {
+        let compact = self.profiles_collapsed;
+        let panel = if compact {
+            egui::SidePanel::left("profiles_compact")
+                .exact_width(44.0)
+                .resizable(false)
+        } else {
+            let heading = egui::TextStyle::Heading.resolve(&ctx.style());
+            let title_width = ctx.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap("OpenConnect EZ".into(), heading, Color32::WHITE)
+                    .size()
+                    .x
+            });
+            let min_width = (title_width + 28.0 + ctx.style().spacing.item_spacing.x + 16.0).ceil();
+            egui::SidePanel::left("profiles")
+                .default_width(min_width)
+                .min_width(min_width)
+                .max_width((ctx.content_rect().width() - 520.0).max(min_width))
+                .resizable(true)
+        };
+        panel.show(ctx, |ui| {
+            // Keep the compact actions reachable independently of list scrolling.
+            let caption_height = if compact {
+                0.0
+            } else {
+                2.0 + 2.0 * ui.text_style_height(&egui::TextStyle::Small)
+            };
+            // Include spacing around the button group and before the bottom inset.
+            let actions_top_padding = 12.0;
+            let footer_height = actions_top_padding
+                + 56.0
+                + 3.0 * ui.spacing().item_spacing.y
+                + 16.0
+                + caption_height;
+            let footer = egui::TopBottomPanel::bottom("profiles_footer")
+                .frame(egui::Frame::NONE)
+                .exact_height(footer_height)
+                .show_inside(ui, |ui| {
+                    ui.add_space(actions_top_padding);
+                    let alignment = if compact {
+                        egui::Align::Center
+                    } else {
+                        egui::Align::Min
+                    };
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), 0.0),
+                        egui::Layout::top_down(alignment),
+                        |ui| {
+                            ui.add_enabled_ui(self.session.is_none() && !self.load_failed, |ui| {
+                                if compact_button(ui, icon_button(&self.add_icon), "Add profile")
+                                    .clicked()
+                                {
+                                    self.config.profiles.push(profile::Profile::default());
+                                    self.selected = self.config.profiles.len() - 1;
+                                    self.dirty = true;
+                                    self.message = "Unsaved changes".into();
+                                    self.reveal_selected_profile = true;
+                                }
+                            });
+                            if compact_button(ui, icon_button(&self.settings_icon), "Settings")
                                 .clicked()
                             {
                                 self.settings = !self.settings;
                             }
-                        });
+                        },
+                    );
+                    if !compact {
                         ui.add_space(2.0);
                         ui.label(
                             RichText::new("Rust interface · OpenConnect engine")
                                 .small()
                                 .color(Color32::GRAY),
                         );
-                        ui.add_space(16.0);
-                    });
-                ui.add_space(16.0);
+                    }
+                    ui.add_space(16.0);
+                });
+            ui.add_space(16.0);
+            if compact {
+                ui.vertical_centered(|ui| {
+                    if sidebar_toggle(ui, true).clicked() {
+                        self.profiles_collapsed = false;
+                        ui.ctx().request_repaint();
+                    }
+                });
+                return (None, footer.response.rect);
+            }
+            ui.horizontal(|ui| {
                 ui.heading("OpenConnect EZ");
-                ui.add_space(24.0);
-                ui.label(RichText::new("PROFILES").small().strong());
-                let list_bottom = footer.response.rect.top() - 10.0;
-                let mut clip = ui.clip_rect();
-                clip.max.y = clip.max.y.min(list_bottom);
-                ui.set_clip_rect(clip);
-                let list_height = (list_bottom - ui.cursor().top()).max(0.0);
-                let list = egui::ScrollArea::vertical()
-                    .id_salt("profile_list")
-                    .auto_shrink([false, false])
-                    .max_height(list_height)
-                    .show(ui, |ui| {
-                        ui.add_enabled_ui(self.session.is_none() && !self.load_failed, |ui| {
-                            for (index, profile) in self.config.profiles.iter().enumerate() {
-                                let response = ui.add_sized(
-                                    [ui.available_width(), ui.spacing().interact_size.y],
-                                    egui::Button::selectable(index == self.selected, &profile.name)
-                                        .truncate(),
-                                );
-                                if response.clicked() {
-                                    self.selected = index;
-                                }
-                                if reveal_selected && index == self.selected {
-                                    response.scroll_to_me(Some(egui::Align::BOTTOM));
-                                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if sidebar_toggle(ui, false).clicked() {
+                        self.profiles_collapsed = true;
+                        ui.ctx().request_repaint();
+                    }
+                });
+            });
+            ui.add_space(24.0);
+            ui.label(RichText::new("PROFILES").small().strong());
+            let list_bottom = footer.response.rect.top() - 10.0;
+            let mut clip = ui.clip_rect();
+            clip.max.y = clip.max.y.min(list_bottom);
+            ui.set_clip_rect(clip);
+            let list_height = (list_bottom - ui.cursor().top()).max(0.0);
+            let list = egui::ScrollArea::vertical()
+                .id_salt("profile_list")
+                .auto_shrink([false, false])
+                .max_height(list_height)
+                .show(ui, |ui| {
+                    ui.add_enabled_ui(self.session.is_none() && !self.load_failed, |ui| {
+                        for (index, profile) in self.config.profiles.iter().enumerate() {
+                            let response = ui.add_sized(
+                                [ui.available_width(), ui.spacing().interact_size.y],
+                                egui::Button::selectable(index == self.selected, &profile.name)
+                                    .truncate(),
+                            );
+                            if response.clicked() {
+                                self.selected = index;
                             }
-                        });
+                            if self.reveal_selected_profile && index == self.selected {
+                                response.scroll_to_me(Some(egui::Align::BOTTOM));
+                            }
+                        }
                     });
-                (list, footer.response.rect)
-            })
+                });
+            self.reveal_selected_profile = false;
+            (Some(list), footer.response.rect)
+        })
     }
 
     fn delete_profile(&mut self, id: &str) {
@@ -1103,38 +1214,48 @@ impl App {
             ui.add_space(4.0);
             let section_spacing = ui.spacing().item_spacing.y;
             ui.spacing_mut().item_spacing.y = 4.0;
-            ui.with_layout(egui::Layout::top_down(egui::Align::RIGHT), |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                let color = if !self.message.is_empty() {
-                    Color32::from_rgb(158, 72, 30)
-                } else {
-                    match self.state {
-                        ConnectionState::Connected => Color32::from_rgb(32, 164, 91),
-                        ConnectionState::Failed => Color32::from_rgb(196, 72, 48),
-                        ConnectionState::Disconnected => ui.visuals().weak_text_color(),
-                        _ => Color32::from_rgb(196, 126, 0),
-                    }
-                };
-                let current_status = if !self.message.is_empty() {
-                    self.message.as_str()
-                } else if self.dirty && self.session.is_none() {
-                    "Unsaved changes"
-                } else {
-                    self.state.label()
-                };
-                let status = if let Some(started) = self.started {
-                    format!(
-                        "{} · {}",
-                        current_status,
-                        format_duration(started.elapsed())
-                    )
-                } else {
-                    current_status.into()
-                };
-                let single_line = status.lines().map(str::trim).collect::<Vec<_>>().join(" ");
-                ui.add(egui::Label::new(RichText::new(single_line).color(color)).truncate())
-                    .on_hover_text(status);
-            });
+            egui::Frame::NONE
+                .inner_margin(egui::Margin {
+                    right: 8,
+                    ..Default::default()
+                })
+                .show(ui, |ui| {
+                    ui.with_layout(egui::Layout::top_down(egui::Align::RIGHT), |ui| {
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        let color = if !self.message.is_empty() {
+                            Color32::from_rgb(158, 72, 30)
+                        } else {
+                            match self.state {
+                                ConnectionState::Connected => Color32::from_rgb(32, 164, 91),
+                                ConnectionState::Failed => Color32::from_rgb(196, 72, 48),
+                                ConnectionState::Disconnected => ui.visuals().weak_text_color(),
+                                _ => Color32::from_rgb(196, 126, 0),
+                            }
+                        };
+                        let current_status = if !self.message.is_empty() {
+                            self.message.as_str()
+                        } else if self.dirty && self.session.is_none() {
+                            "Unsaved changes"
+                        } else {
+                            self.state.label()
+                        };
+                        let status = if let Some(started) = self.started {
+                            format!(
+                                "{} · {}",
+                                current_status,
+                                format_duration(started.elapsed())
+                            )
+                        } else {
+                            current_status.into()
+                        };
+                        let single_line =
+                            status.lines().map(str::trim).collect::<Vec<_>>().join(" ");
+                        ui.add(
+                            egui::Label::new(RichText::new(single_line).color(color)).truncate(),
+                        )
+                        .on_hover_text(status);
+                    });
+                });
             ui.spacing_mut().item_spacing.y = section_spacing;
             // The output panel is already painted. Bound the settings painter
             // too: ScrollArea normally expands its clip for widget shadows,
@@ -1727,6 +1848,65 @@ mod layout_tests {
     }
 
     #[test]
+    fn compact_sidebar_reclaims_width_and_restores_the_resized_panel() {
+        let ctx = egui::Context::default();
+        fonts::install(&ctx);
+        configure_style(&ctx);
+        let mut app = App::from_config(&ctx, Config::default(), false, String::new(), None);
+        app.terminal.process("Проверка UTF-8\r\n".as_bytes());
+        let output = app.terminal.contents().to_owned();
+        for size in [egui::vec2(860.0, 720.0), egui::vec2(1200.0, 900.0)] {
+            let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let input = || egui::RawInput {
+                screen_rect: Some(viewport),
+                ..Default::default()
+            };
+            let _ = ctx.run(input(), |ctx| {
+                egui::SidePanel::left("profiles")
+                    .exact_width(330.0)
+                    .show(ctx, |_| {});
+            });
+            let mut expanded: Option<(f32, f32, f32)> = None;
+            for compact in [false, true, false] {
+                app.profiles_collapsed = compact;
+                let _ = ctx.run(input(), |ctx| {
+                    let sidebar = app.profiles(ctx);
+                    let main = app.right_panel(ctx);
+                    assert_eq!(sidebar.inner.0.is_none(), compact);
+                    assert!(
+                        viewport.contains_rect(sidebar.inner.1),
+                        "Footer outside viewport: {:?}",
+                        sidebar.inner.1
+                    );
+                    assert!(
+                        (main.response.rect.left() - sidebar.response.rect.right()).abs() < 1.0
+                    );
+                    assert!((main.response.rect.right() - viewport.right()).abs() < 1.0);
+                    if compact {
+                        assert!((sidebar.response.rect.width() - 44.0).abs() < 1.0);
+                        let (width, main_width, output_width) = expanded.unwrap();
+                        let freed = width - sidebar.response.rect.width();
+                        assert!((main.response.rect.width() - main_width - freed).abs() < 1.0);
+                        assert!((main.inner.1.width() - output_width - freed).abs() < 1.0);
+                    } else if let Some((width, _, _)) = expanded {
+                        assert!(
+                            (sidebar.response.rect.width() - width).abs() < 1.0,
+                            "Expanding must restore the user's sidebar width"
+                        );
+                    } else {
+                        expanded = Some((
+                            sidebar.response.rect.width(),
+                            main.response.rect.width(),
+                            main.inner.1.width(),
+                        ));
+                    }
+                });
+            }
+            assert_eq!(app.terminal.contents(), output);
+        }
+    }
+
+    #[test]
     fn long_profile_lists_scroll_without_moving_sidebar_actions() {
         let ctx = egui::Context::default();
         fonts::install(&ctx);
@@ -1755,9 +1935,10 @@ mod layout_tests {
             );
             let panel = last.take().unwrap();
             let (list, footer) = panel.inner;
+            let list = list.unwrap();
             assert!(
                 viewport.contains_rect(footer),
-                "Sidebar actions must remain visible"
+                "Sidebar actions must remain visible: {footer:?}"
             );
             assert!(
                 list.inner_rect.bottom() <= footer.top() - 9.0,
@@ -1793,6 +1974,7 @@ mod layout_tests {
                 );
             }
             let (scrolled, after_footer) = last.take().unwrap().inner;
+            let scrolled = scrolled.unwrap();
             assert!(
                 scrolled.state.offset.y > 0.0,
                 "Mouse wheel must scroll a long profile list"
@@ -1803,7 +1985,7 @@ mod layout_tests {
             );
             let count = app.config.profiles.len();
             let before_add = scrolled.state.offset.y;
-            let position = footer.left_top() + egui::vec2(40.0, 18.0);
+            let position = footer.left_top() + egui::vec2(14.0, 14.0);
             let events = vec![
                 egui::Event::PointerMoved(position),
                 egui::Event::PointerButton {
@@ -1847,7 +2029,7 @@ mod layout_tests {
                 );
             }
             assert!(
-                last.take().unwrap().inner.0.state.offset.y > before_add,
+                last.take().unwrap().inner.0.unwrap().state.offset.y > before_add,
                 "The new profile must be scrolled into view"
             );
         }

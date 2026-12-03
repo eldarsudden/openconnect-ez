@@ -6,5 +6,6 @@ SVG sources are from [Material Design Icons by Pictogrammers](https://pictogramm
 - `mdi-link-variant.svg` and `mdi-link-variant-off.svg`: connected/disconnected tray symbols, and Connect/Disconnect buttons. Tray colors reflect tunnel state.
 - `mdi-content-save-outline.svg`, `mdi-trash-can-outline.svg`, `mdi-plus.svg` and `mdi-cog-outline.svg`: Save profile, Delete profile, Add profile and Settings.
 - `mdi-information-outline.svg`: reference geometry for the vector help icon drawn by egui at 16 logical points; no PNG textures are needed.
+- `mdi-menu-open.svg` and `mdi-menu-close.svg`: reference geometry for the vector profiles sidebar toggle drawn by egui at 24 logical points; no PNG textures are needed.
 
 Button PNGs are generated at 48 × 48 in white and tinted with the current theme's text color. Run `sh scripts/generate_icons.sh` to regenerate assets using `tools/icons`; the generator is not linked into the GUI. Intermediate PNGs are generated under `target/icon-assets/AppIcon.iconset`, outside the source assets and publication set.

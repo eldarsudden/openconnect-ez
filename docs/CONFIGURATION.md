@@ -6,6 +6,8 @@ For installation, first-launch approval and system authorization, see [macOS set
 
 Add a profile with a full HTTPS URL such as `https://vpn.example.com`; select the protocol and fill in the login fields. To remember the VPN password, enable its credential-storage checkbox and save the profile. Otherwise the password is held temporarily in memory.
 
+Use the menu button beside OpenConnect EZ to collapse the profiles sidebar into a narrow icon rail. Connection settings and Session output expand into the freed space. The menu button restores the previous sidebar width; Add profile and Settings remain available as compact buttons stacked at the bottom, with hover labels. Compact mode hides the title and caption.
+
 Click Connect and answer requests in Session output, or use Batch mode. Use Send saved VPN password only at the VPN password prompt. Clear Secret for nonsecret choices such as a group number or `yes/no`; secret input requires terminal echo to be disabled.
 
 Closing the main window hides it in the tray and keeps the VPN running. Use the tray menu or Dock icon to show it. Disconnect interrupts OpenConnect; Quit and Command-Q wait for its network cleanup before exiting. A stalled engine can delay shutdown; there is no unconditional forced kill.
