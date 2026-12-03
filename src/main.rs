@@ -948,6 +948,62 @@ impl App {
                             });
                     });
                 });
+                egui::CollapsingHeader::new("Connection behavior")
+                    .id_salt(("connection_behavior", &profile.id))
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        ui.add_enabled_ui(editable, |ui| {
+                            for (label, setting, range, default_label, suffix, hint) in [
+                                (
+                                    "DPD interval",
+                                    &mut profile.dpd_interval,
+                                    2..=3600,
+                                    "Server default",
+                                    "s",
+                                    "Check whether the VPN peer is reachable at this interval. This can help detect a lost connection, but does not guarantee prevention of a server idle timeout.",
+                                ),
+                                (
+                                    "Reconnect timeout",
+                                    &mut profile.reconnect_timeout,
+                                    0..=86400,
+                                    "300",
+                                    "s",
+                                    "How long OpenConnect retries after a recoverable connection loss. Zero allows one immediate attempt without further retries. A server-terminated or expired session may require a new login and OTP.",
+                                ),
+                                (
+                                    "Tunnel MTU",
+                                    &mut profile.mtu,
+                                    576..=65535,
+                                    "Automatic",
+                                    "bytes",
+                                    "Request this tunnel packet size from the server. A smaller value can help when some sites or large transfers stall. IPv6 requires an MTU of at least 1280. Leave automatic unless troubleshooting.",
+                                ),
+                            ] {
+                                form_row(ui, label, |ui| {
+                                    ui.horizontal(|ui| {
+                                        let mut number = optional_number::Number::new(*setting);
+                                        let mut field = egui::TextEdit::singleline(&mut number)
+                                            .hint_text(default_label)
+                                            .desired_width((ui.available_width() - 80.0).max(24.0));
+                                        if setting.is_some_and(|value| !range.contains(&value)) {
+                                            field = field.text_color(ui.visuals().error_fg_color);
+                                        }
+                                        if ui.add(field).changed() {
+                                            *setting = number.value();
+                                            changed = true;
+                                        }
+                                        ui.weak(suffix);
+                                        help_hint(ui, &format!("{hint}\nAccepted range: {}–{} {suffix}. Leave empty to use the default.", range.start(), range.end()));
+                                    });
+                                });
+                            }
+                            changed |= ui
+                                .checkbox(&mut profile.disable_dtls, "Disable DTLS / UDP")
+                                .on_hover_text("Use TLS instead of DTLS/ESP when UDP is blocked or unstable. This may reduce performance.")
+                                .changed();
+                            ui.weak("Server idle and session timeouts are controlled by the VPN administrator.");
+                        });
+                    });
             });
         egui::CollapsingHeader::new("Batch mode").id_salt(("batch_mode", &profile.id)).show(ui, |ui| {
             ui.add_enabled_ui(editable, |ui| {
@@ -986,62 +1042,6 @@ impl App {
                 }
             });
         });
-        egui::CollapsingHeader::new("Connection behavior")
-            .id_salt(("connection_behavior", &profile.id))
-            .default_open(false)
-            .show(ui, |ui| {
-                ui.add_enabled_ui(editable, |ui| {
-                    for (label, setting, range, default_label, suffix, hint) in [
-                        (
-                            "DPD interval",
-                            &mut profile.dpd_interval,
-                            2..=3600,
-                            "Server default",
-                            "s",
-                            "Check whether the VPN peer is reachable at this interval. This can help detect a lost connection, but does not guarantee prevention of a server idle timeout.",
-                        ),
-                        (
-                            "Reconnect timeout",
-                            &mut profile.reconnect_timeout,
-                            0..=86400,
-                            "300",
-                            "s",
-                            "How long OpenConnect retries after a recoverable connection loss. Zero allows one immediate attempt without further retries. A server-terminated or expired session may require a new login and OTP.",
-                        ),
-                        (
-                            "Tunnel MTU",
-                            &mut profile.mtu,
-                            576..=65535,
-                            "Automatic",
-                            "bytes",
-                            "Request this tunnel packet size from the server. A smaller value can help when some sites or large transfers stall. IPv6 requires an MTU of at least 1280. Leave automatic unless troubleshooting.",
-                        ),
-                    ] {
-                        form_row(ui, label, |ui| {
-                            ui.horizontal(|ui| {
-                                let mut number = optional_number::Number::new(*setting);
-                                let mut field = egui::TextEdit::singleline(&mut number)
-                                    .hint_text(default_label)
-                                    .desired_width((ui.available_width() - 80.0).max(24.0));
-                                if setting.is_some_and(|value| !range.contains(&value)) {
-                                    field = field.text_color(ui.visuals().error_fg_color);
-                                }
-                                if ui.add(field).changed() {
-                                    *setting = number.value();
-                                    changed = true;
-                                }
-                                ui.weak(suffix);
-                                help_hint(ui, &format!("{hint}\nAccepted range: {}–{} {suffix}. Leave empty to use the default.", range.start(), range.end()));
-                            });
-                        });
-                    }
-                    changed |= ui
-                        .checkbox(&mut profile.disable_dtls, "Disable DTLS / UDP")
-                        .on_hover_text("Use TLS instead of DTLS/ESP when UDP is blocked or unstable. This may reduce performance.")
-                        .changed();
-                    ui.weak("Server idle and session timeouts are controlled by the VPN administrator.");
-                });
-            });
         egui::CollapsingHeader::new("Certificates").show(ui, |ui| {
             ui.add_enabled_ui(editable, |ui| {
                 for (label, value) in [

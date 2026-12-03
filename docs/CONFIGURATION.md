@@ -34,7 +34,7 @@ Settings → Startup connection selects a saved Batch mode profile. Startup make
 
 ## Connection behavior
 
-The **Connection behavior** section is collapsed by default. Settings belong to each profile and can be changed while disconnected. Leave a numeric field empty to use its displayed OpenConnect/server default. Enter a number to override it, or clear the field to restore the default. Existing profiles keep their behavior.
+The **Connection behavior** section is inside **Connection settings** and collapsed by default. Settings belong to each profile and can be changed while disconnected. Leave a numeric field empty to use its displayed OpenConnect/server default. Enter a number to override it, or clear the field to restore the default. Existing profiles keep their behavior.
 
 | Setting | Default | Custom values and effect |
 | --- | --- | --- |

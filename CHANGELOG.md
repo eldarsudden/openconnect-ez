@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Nest the collapsed Connection behavior section inside Connection settings.
 - Add a per-profile Debug checkbox in Session output to enable verbose OpenConnect logging for subsequent connections; default to off.
 
 ## 0.3.4 — 2026-12-03
