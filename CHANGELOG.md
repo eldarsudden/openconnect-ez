@@ -2,17 +2,16 @@
 
 ## Unreleased
 
-- Match all single-line text inputs to the 28 px VPN password field height and center their text vertically.
+## 0.3.6 — 2026-12-03
 
-- Reserve a scrollbar gutter with a 4 px gap beside profile buttons and inset sidebar buttons so hover outlines remain fully visible.
-
-- Use the same 28 px height for buttons throughout the interface.
-
-- Show the profile name in the connection heading and match the sidebar footer bottom inset to its top inset.
-
-- Collapse the profiles sidebar into a narrow icon rail using vector menu-open/menu-close buttons. Keep Add profile and Settings buttons stacked vertically with text labels in expanded mode and icons in compact mode, hide captions in compact mode, and let connection settings and Session output fill the freed width.
-- Align the status text with the right inset of the connection action buttons.
-- Use one 12 px top inset above the sidebar actions and Session output header, and share the right inset across settings, status text and connection buttons.
+- Add a collapsible profiles sidebar with vector menu-open/menu-close controls. Connection settings and Session output fill the freed width; expanding restores the previous sidebar width.
+- Keep Add profile and Settings stacked vertically, with text labels in expanded mode and compact icons in the 44 px rail. Hide the title and caption in compact mode and show one tooltip per icon button.
+- Standardize buttons and single-line text inputs at 28 px high, center field text vertically, and align form labels, the sidebar title and menu icon.
+- Use matching 12 px top/bottom sidebar footer insets and a 12 px top inset above Session output. Align settings, status/error text and connection buttons to the same right inset.
+- Reserve a scrollbar gutter with a 4 px gap beside profiles and inset sidebar buttons so hover/focus outlines remain fully visible.
+- Include the profile name in the Connection heading and preserve the active session name while connected.
+- Record UI style requirements directly in AGENTS.MD.
+- Update pinned CI actions, SVG tooling and the vendored renderer locking dependency.
 
 ## 0.3.5 — 2026-12-03
 
