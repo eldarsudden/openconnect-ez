@@ -31,7 +31,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 [target.'cfg(target_os = "macos")'.dependencies]
 eframe = { version = "0.33", default-features = false, features = ["wgpu"] }
 raw-window-handle = "0.6"
-wgpu = { version = "27", default-features = false, features = ["metal", "wgsl"] }
+wgpu = { version = "30", default-features = false, features = ["metal", "wgsl"] }
 security-framework = "3"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSView", "NSWindow"] }
