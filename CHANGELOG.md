@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Match all single-line text inputs to the 28 px VPN password field height and center their text vertically.
+
 - Reserve a scrollbar gutter with a 4 px gap beside profile buttons and inset sidebar buttons so hover outlines remain fully visible.
 
 - Use the same 28 px height for buttons throughout the interface.

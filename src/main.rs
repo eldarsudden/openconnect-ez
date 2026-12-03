@@ -30,6 +30,12 @@ use zeroize::Zeroize;
 const SECTION_TOP_INSET: i8 = 12;
 const BUTTON_HEIGHT: f32 = 28.0;
 
+fn singleline(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text)
+        .min_size(egui::vec2(0.0, BUTTON_HEIGHT))
+        .vertical_align(egui::Align::Center)
+}
+
 fn format_duration(duration: Duration) -> String {
     let seconds = duration.as_secs();
     format!(
@@ -1037,7 +1043,7 @@ impl App {
                         form_row(ui, label, |ui| {
                             changed |= ui
                                 .add(
-                                    egui::TextEdit::singleline(value)
+                                    singleline(value)
                                         .desired_width(f32::INFINITY)
                                         .hint_text(hint),
                                 )
@@ -1076,7 +1082,7 @@ impl App {
                                     if ui
                                         .add_sized(
                                             [password_width, input_height],
-                                            egui::TextEdit::singleline(&mut *profile.password)
+                                            singleline(&mut *profile.password)
                                                 .password(true)
                                                 .hint_text(hint),
                                         )
@@ -1161,7 +1167,7 @@ impl App {
                                 form_row(ui, label, |ui| {
                                     ui.horizontal(|ui| {
                                         let mut number = optional_number::Number::new(*setting);
-                                        let mut field = egui::TextEdit::singleline(&mut number)
+                                        let mut field = singleline(&mut number)
                                             .hint_text(default_label)
                                             .desired_width((ui.available_width() - 80.0).max(24.0));
                                         if setting.is_some_and(|value| !range.contains(&value)) {
@@ -1188,15 +1194,15 @@ impl App {
             ui.add_enabled_ui(editable, |ui| {
                 changed |= ui.checkbox(&mut profile.batch_mode.enabled, "Enable batch mode (enter OTP manually)").changed();
                 form_row(ui, "Password prompt", |ui| {
-                    changed |= ui.add(egui::TextEdit::singleline(&mut profile.batch_mode.password_prompt).desired_width(f32::INFINITY).hint_text("Password:")).changed();
+                    changed |= ui.add(singleline(&mut profile.batch_mode.password_prompt).desired_width(f32::INFINITY).hint_text("Password:")).changed();
                 });
                 form_row(ui, "OTP prompt", |ui| {
-                    changed |= ui.add(egui::TextEdit::singleline(&mut profile.batch_mode.otp_prompt).desired_width(f32::INFINITY).hint_text("Response:")).changed();
+                    changed |= ui.add(singleline(&mut profile.batch_mode.otp_prompt).desired_width(f32::INFINITY).hint_text("Response:")).changed();
                 });
                 form_row(ui, "OTP message", |ui| {
                     ui.horizontal(|ui| {
                         let width = (ui.available_width() - 34.0).max(24.0);
-                        changed |= ui.add(egui::TextEdit::singleline(&mut profile.batch_mode.otp_message).desired_width(width).hint_text("Optional server message")).changed();
+                        changed |= ui.add(singleline(&mut profile.batch_mode.otp_message).desired_width(width).hint_text("Optional server message")).changed();
                         help_hint(ui, "When set, the non-empty line immediately before OTP prompt must match this message. Leave empty to match only OTP prompt. Case and surrounding whitespace are ignored.");
                     });
                 });
@@ -1214,9 +1220,9 @@ impl App {
                 changed |= ui.checkbox(&mut profile.network.automatic_dns, "Receive DNS from server automatically").changed();
                 if !profile.network.automatic_dns {
                     ui.label("Manual DNS servers (IPv4/IPv6 addresses)");
-                    changed |= ui.add(egui::TextEdit::singleline(&mut profile.network.dns_servers).desired_width(f32::INFINITY).hint_text("10.0.0.53, 2001:db8::53")).changed();
+                    changed |= ui.add(singleline(&mut profile.network.dns_servers).desired_width(f32::INFINITY).hint_text("10.0.0.53, 2001:db8::53")).changed();
                     ui.label("DNS search domains (optional)");
-                    changed |= ui.add(egui::TextEdit::singleline(&mut profile.network.search_domains).desired_width(f32::INFINITY).hint_text("corp.example.com")).changed();
+                    changed |= ui.add(singleline(&mut profile.network.search_domains).desired_width(f32::INFINITY).hint_text("corp.example.com")).changed();
                     ui.weak("Empty DNS servers: keep system DNS. Ensure manual routes can reach your DNS servers.");
                 }
             });
@@ -1229,7 +1235,7 @@ impl App {
                     ("CA certificate", &mut profile.ca_file),
                 ] {
                     form_row(ui, label, |ui| {
-                        changed |= ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY).hint_text("Absolute file path (optional)")).changed();
+                        changed |= ui.add(singleline(value).desired_width(f32::INFINITY).hint_text("Absolute file path (optional)")).changed();
                     });
                 }
                 changed |= ui.checkbox(&mut profile.always_trust_certificate, "Always trust this server's certificate").changed();
@@ -1451,7 +1457,7 @@ impl App {
             let reply_width = (ui.available_width() - 200.0 - password_button_width).max(24.0);
             ui.horizontal(|ui| {
                 let response = ui.add(
-                    egui::TextEdit::singleline(&mut self.reply)
+                    singleline(&mut self.reply)
                         .password(self.secret)
                         .hint_text("Response to current prompt")
                         .desired_width(reply_width),
@@ -2126,11 +2132,7 @@ mod layout_tests {
                 let _ = ctx.run(egui::RawInput::default(), |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         sizes.push(ui.button("Connect").rect.size());
-                        sizes.push(
-                            ui.text_edit_singleline(&mut "Username".to_owned())
-                                .rect
-                                .size(),
-                        );
+                        sizes.push(ui.add(singleline(&mut "Username".to_owned())).rect.size());
                         sizes.push(
                             ui.checkbox(&mut false, "Save VPN password in system keyring")
                                 .rect
@@ -2142,6 +2144,10 @@ mod layout_tests {
             assert_eq!(
                 sizes[0].y, BUTTON_HEIGHT,
                 "Buttons share the sidebar action height"
+            );
+            assert_eq!(
+                sizes[1].y, BUTTON_HEIGHT,
+                "Text inputs share the password field height"
             );
             if let Some(expected) = &baseline {
                 assert_eq!(&sizes, expected, "Theme switch must preserve geometry");

@@ -40,7 +40,7 @@ impl Dialog {
         ui.heading("One-time password");
         ui.add(egui::Label::new(format!("Profile: {name}")).truncate());
         let response = ui.add(
-            egui::TextEdit::singleline(&mut *self.code)
+            crate::singleline(&mut *self.code)
                 .password(true)
                 .hint_text("OTP code")
                 .desired_width(f32::INFINITY),

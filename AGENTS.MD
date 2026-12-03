@@ -50,6 +50,46 @@ the user in their preferred language. Do not spawn agents unless requested.
   previous GUI project in source, documentation, metadata or resources.
   Preserve all applicable license obligations.
 
+## UI style requirements
+
+- Treat these rules as requirements for all future UI changes. Use shared
+  constants and helpers for repeated dimensions instead of per-widget offsets.
+  Dimensions below are egui logical pixels and must scale with display DPI.
+- Use a consistent 28 px height for buttons throughout the application, including
+  profile actions, session controls, settings, confirmation dialogs and OTP.
+  Use the same height for all single-line text inputs, including passwords,
+  numeric overrides and OTP; center their text vertically. Multiline inputs may
+  grow with their content. Keep labels and controls centered on the same row.
+- Use a 12 px top inset above the sidebar footer actions and Session output
+  header. Match the sidebar footer bottom inset to its top inset; calculate its
+  height from actual content without surplus blank space. Align connection
+  buttons, status/error text and settings fields to the same right content inset.
+- Center the sidebar title and menu icon on the same horizontal axis. Use vector
+  menu-open/menu-close icons. Collapsing the sidebar must reclaim its width for
+  connection settings and Session output; expanding must restore its prior width.
+- The compact sidebar is 44 px wide and hides the application title, profile
+  list and footer caption. Keep Add profile and Settings as vertically stacked
+  28 x 28 px icon buttons, matching the menu button. In expanded mode, retain
+  their visible text labels and full-width button layout. Each icon-only control
+  needs an accessible label and exactly one hover tooltip.
+- Keep sidebar actions pinned while long profile lists scroll. Reserve space
+  for the scrollbar with a 4 px gap from profile buttons. Inset profile buttons
+  and expanded footer buttons by 2 px on each side so hover and focus outlines
+  remain fully visible; do not widen the compact sidebar to accommodate this.
+- Bound and scroll settings independently of Session output. Section headings,
+  expanded content and hover/focus outlines must not overlap adjacent panels or
+  be clipped at their sides. Keep consistent gaps around panel dividers.
+- Show the connection heading as `Connection - <profile name>`; use the active
+  session's profile name while connected. Format the connection timer HH:MM:SS.
+- Keep Connection behavior collapsed by default inside Connection settings.
+  Optional numeric overrides use empty fields with default-value hints, without
+  a separate Custom checkbox. Keep the Debug checkbox in Session output and
+  persist its value per profile.
+- Preserve the same geometry in light, dark and system themes and across native
+  platforms. Check expanded/compact sidebars, narrow windows, long profile names,
+  overflowing lists, hover/focus outlines and OTP when changing shared styles.
+  UI previews must use isolated test profiles without starting a real VPN.
+
 ## Builds and publication
 
 - Cargo.toml is the GUI version source; update Cargo.lock with version changes.
