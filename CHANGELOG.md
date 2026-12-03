@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the profile name in the connection heading and match the sidebar footer bottom inset to its top inset.
+
 - Collapse the profiles sidebar into a narrow icon rail using vector menu-open/menu-close buttons. Keep Add profile and Settings buttons stacked vertically with text labels in expanded mode and icons in compact mode, hide captions in compact mode, and let connection settings and Session output fill the freed width.
 - Align the status text with the right inset of the connection action buttons.
 - Use one 12 px top inset above the sidebar actions and Session output header, and share the right inset across settings, status text and connection buttons.

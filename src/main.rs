@@ -745,14 +745,24 @@ impl App {
             let caption_height = if compact {
                 0.0
             } else {
-                2.0 + 2.0 * ui.text_style_height(&egui::TextStyle::Small)
+                2.0 + ui.fonts_mut(|fonts| {
+                    fonts
+                        .layout(
+                            "Rust interface · OpenConnect engine".into(),
+                            egui::TextStyle::Small.resolve(ui.style()),
+                            Color32::GRAY,
+                            ui.available_width(),
+                        )
+                        .size()
+                        .y
+                })
             };
             // Include spacing around the button group and before the bottom inset.
             let actions_top_padding = f32::from(SECTION_TOP_INSET);
             let footer_height = actions_top_padding
                 + 56.0
                 + 3.0 * ui.spacing().item_spacing.y
-                + 16.0
+                + actions_top_padding
                 + caption_height;
             let footer = egui::TopBottomPanel::bottom("profiles_footer")
                 .frame(egui::Frame::NONE)
@@ -794,7 +804,7 @@ impl App {
                                 .color(Color32::GRAY),
                         );
                     }
-                    ui.add_space(16.0);
+                    ui.add_space(actions_top_padding);
                 });
             ui.add_space(16.0);
             if compact {
@@ -1224,11 +1234,20 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.profile_actions(ui);
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        let title = if self.session.is_some() {
-                            &self.session_name
+                        let profile_name = if self.session.is_some() {
+                            Some(self.session_name.as_str())
                         } else {
-                            "Connection"
+                            self.config
+                                .profiles
+                                .get(self.selected)
+                                .map(|p| p.name.as_str())
                         };
+                        let title = profile_name
+                            .filter(|name| !name.trim().is_empty())
+                            .map_or_else(
+                                || "Connection".to_owned(),
+                                |name| format!("Connection - {name}"),
+                            );
                         ui.add(egui::Label::new(RichText::new(title).heading()).truncate());
                     });
                 });
