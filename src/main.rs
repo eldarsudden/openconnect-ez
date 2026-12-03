@@ -1186,7 +1186,8 @@ impl App {
             ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             let output_height = (ui.available_height() * 0.38).clamp(210.0, 320.0);
-            let output_frame = egui::Frame::side_top_panel(ui.style());
+            let mut output_frame = egui::Frame::side_top_panel(ui.style());
+            output_frame.inner_margin.top = 12;
             let settings_margin = egui::Margin {
                 right: output_frame.inner_margin.right,
                 ..Default::default()

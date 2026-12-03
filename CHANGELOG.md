@@ -4,6 +4,7 @@
 
 - Collapse the profiles sidebar into a narrow icon rail using vector menu-open/menu-close buttons. Keep compact Add profile and Settings buttons stacked vertically, hide captions in compact mode, and let connection settings and Session output fill the freed width.
 - Align the status text with the right inset of the connection action buttons.
+- Add space between the Session output panel divider and its header.
 
 ## 0.3.5 — 2026-12-03
 
