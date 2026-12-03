@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       build_portable:
-        description: Build experimental Linux and Windows packages
+        description: Build experimental Windows packages
         type: boolean
         default: false
 
@@ -104,15 +104,51 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  portable:
+  linux:
+    needs: source-checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - name: Install Linux build dependencies on disposable runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 perl pkg-config cmake libxml2-dev libgtk-3-dev libayatana-appindicator3-dev libsecret-tools libxkbcommon-dev libegl1-mesa-dev
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/engine/downloads
+          key: engine-linux-${{ hashFiles('packaging/engine*.lock.json') }}
+      - run: python3 scripts/bundle_portable.py
+      - name: Verify Linux package and runtime dependencies
+        run: |
+          (cd dist && sha256sum --check ./*.deb.sha256)
+          sudo apt-get install -y ./dist/*.deb
+          /opt/openconnect-ez/openconnect-ez --check-engine
+          /opt/openconnect-ez/openconnect-ez --check-helper
+          /opt/openconnect-ez/engine/bin/openconnect --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: OpenConnect-EZ-linux-x86_64
+          path: |
+            dist/*.deb
+            dist/*.deb.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
     if: github.event_name == 'workflow_dispatch' && inputs.build_portable
     needs: source-checks
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [linux, windows]
     env:
       CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
     steps:
@@ -131,28 +167,19 @@ jobs:
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: target/engine/downloads
-          key: engine-${{ matrix.platform }}-${{ hashFiles('packaging/engine*.lock.json') }}
-      - if: matrix.platform == 'linux'
-        run: |
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
-          python3 scripts/bundle_portable.py
-      - if: matrix.platform == 'windows'
-        run: |
+          key: engine-windows-${{ hashFiles('packaging/engine*.lock.json') }}
+      - run: |
           cargo clippy --locked --target x86_64-pc-windows-gnu --all-targets -- -D warnings
           python3 scripts/bundle_portable.py --windows
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: OpenConnect-EZ-${{ matrix.platform }}-x86_64
+          name: OpenConnect-EZ-windows-x86_64
           path: |
-            dist/*.deb
-            dist/*.deb.sha256
             dist/*-setup.exe
             dist/*-setup.exe.sha256
           if-no-files-found: error
           retention-days: 14
-      - if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-runtime-for-verification
           path: |
@@ -162,7 +189,7 @@ jobs:
           retention-days: 7
 
   windows-smoke:
-    needs: portable
+    needs: windows
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -188,7 +215,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [source-checks, macos]
+    needs: [source-checks, macos, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -210,7 +237,11 @@ jobs:
           pattern: OpenConnect-EZ-macOS-*
           merge-multiple: true
           path: release-assets
-      - name: Verify disk images and publish macOS release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: OpenConnect-EZ-linux-x86_64
+          path: release-assets
+      - name: Verify packages and publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -218,5 +249,5 @@ jobs:
           (cd release-assets && sha256sum --check ./*.sha256)
           python3 scripts/release_notes.py > "$RUNNER_TEMP/release-notes.md"
           gh release create "$GITHUB_REF_NAME" release-assets/* \
-            --verify-tag --title "OpenConnect EZ $GITHUB_REF_NAME for macOS" \
+            --verify-tag --title "OpenConnect EZ $GITHUB_REF_NAME" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
