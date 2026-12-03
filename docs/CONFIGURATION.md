@@ -71,6 +71,8 @@ Unix directories/files use modes `0700`/`0600`. Windows uses the user's inherite
 
 Session output is kept only in a bounded in-memory terminal screen (48 × 120). Display timestamps use the local time zone and do not alter prompts. Server output may contain sensitive information. The application does not promise complete erasure of every secret copy in process memory or protection from a compromised OS.
 
+The Debug checkbox in the Session output header enables OpenConnect verbose output (`--verbose`, equivalent to `-v`). It defaults to off and is saved with each profile using Save or Connect. Change it while disconnected; it applies to subsequent connections and does not enable HTTP traffic dumps. The same in-memory output limit applies.
+
 The privileged helper accepts validated profiles, not arbitrary binaries or commands. Unix IPC uses private sockets and peer checks; macOS also checks signatures and runs a protected copy of the signed app. Linux checks root ownership and write permissions of the installed runtime. Windows uses local named pipes with ACLs, peer PID checks, nonces and a protected runtime snapshot. Loss of the GUI initiates graceful cleanup. A helper/system crash can leave cleanup incomplete or a temporary runtime snapshot behind. Quit before updating the application.
 
 See [SECURITY.md](../SECURITY.md) for reporting and remaining limitations.

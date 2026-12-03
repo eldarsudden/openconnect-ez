@@ -27,6 +27,7 @@ pub struct Profile {
     pub network: crate::network::Network,
     pub batch_mode: crate::batch::Settings,
     pub disable_dtls: bool,
+    pub debug: bool,
     pub dpd_interval: Option<u32>,
     pub reconnect_timeout: Option<u32>,
     pub mtu: Option<u32>,
@@ -53,6 +54,7 @@ impl Default for Profile {
             network: crate::network::Network::default(),
             batch_mode: crate::batch::Settings::default(),
             disable_dtls: false,
+            debug: false,
             dpd_interval: None,
             reconnect_timeout: None,
             mtu: None,
@@ -92,6 +94,9 @@ impl Profile {
             bail!("Batch mode: enter the VPN username in this profile");
         }
         let mut args = vec![format!("--protocol={}", self.protocol)];
+        if self.debug {
+            args.push("--verbose".into());
+        }
         for (flag, value) in [("user", &self.username), ("authgroup", &self.authgroup)] {
             if !value.is_empty() {
                 if value.chars().any(char::is_control) {
@@ -149,6 +154,35 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_defaults_off_and_round_trips_into_engine_arguments() {
+        let mut profile: Profile =
+            serde_json::from_str(r#"{"server":"https://vpn.example.com"}"#).unwrap();
+        assert!(!profile.debug);
+        assert!(!profile.args().unwrap().iter().any(|arg| arg == "--verbose"));
+        profile.debug = true;
+        let saved = serde_json::to_string(&profile).unwrap();
+        let mut restored: Profile = serde_json::from_str(&saved).unwrap();
+        assert!(restored.debug);
+        assert_eq!(
+            restored.args().unwrap(),
+            [
+                "--protocol=anyconnect",
+                "--verbose",
+                "--",
+                "https://vpn.example.com"
+            ]
+        );
+        restored.debug = false;
+        assert!(
+            !restored
+                .args()
+                .unwrap()
+                .iter()
+                .any(|arg| arg == "--verbose")
+        );
+    }
 
     #[test]
     fn arguments_preserve_untrusted_values_as_single_items() {

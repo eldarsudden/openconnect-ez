@@ -1166,6 +1166,18 @@ impl App {
         ui.horizontal(|ui| {
             ui.strong("Session output");
             help_hint(ui, "Read the prompt, then send a response below. Certificate decisions are handled by OpenConnect.");
+            if let Some(profile) = self.config.profiles.get_mut(self.selected) {
+                let debug = ui.add_enabled(
+                    self.session.is_none() && !self.load_failed,
+                    egui::Checkbox::new(&mut profile.debug, "Debug"),
+                );
+                if debug.changed() {
+                    self.dirty = true;
+                }
+                debug
+                    .on_hover_text("Save with this profile. Enable verbose OpenConnect output for the next connection.")
+                    .on_disabled_hover_text("Disconnect before changing this profile's debug output.");
+            }
             if self.session.is_none() && ui.small_button("Clear").clicked() {
                 self.terminal = session_log::SessionLog::new();
             }

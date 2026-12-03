@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a per-profile Debug checkbox in Session output to enable verbose OpenConnect logging for subsequent connections; default to off.
+
 ## 0.3.4 — 2026-12-03
 
 - Make long profile lists vertically scrollable, keep sidebar actions pinned, and reveal newly added profiles.
