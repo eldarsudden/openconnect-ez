@@ -27,7 +27,9 @@ def main():
     for executable in sorted(executables):
         subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', executable], check=True)
         subprocess.run(['/usr/bin/codesign', '--verify', '--strict', executable], check=True)
-        subprocess.run([executable], cwd=ROOT, check=True)
+        # These tests spawn PTYs and signed child processes. Isolate their
+        # process/terminal lifecycles on macOS, especially on shared Intel runners.
+        subprocess.run([executable, '--test-threads=1'], cwd=ROOT, check=True)
 
 
 if __name__ == '__main__':

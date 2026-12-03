@@ -9,10 +9,31 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from verify_bundle import verify
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def create_image(source, image):
+    command = [
+        '/usr/bin/hdiutil', 'create', '-volname', 'OpenConnect EZ',
+        '-srcfolder', source, '-fs', 'HFS+', '-format', 'UDZO', image,
+    ]
+    for attempt in range(4):
+        result = subprocess.run(command, capture_output=True, text=True)
+        print(result.stdout, end='', flush=True)
+        print(result.stderr, end='', file=sys.stderr, flush=True)
+        if result.returncode == 0:
+            return
+        if 'Resource busy' not in result.stderr or attempt == 3:
+            raise subprocess.CalledProcessError(result.returncode, command)
+        # Only remove this attempt's staging image, never an existing release.
+        image.unlink(missing_ok=True)
+        delay = 2 ** (attempt + 1)
+        print(f'Disk image service busy; retrying in {delay}s', flush=True)
+        time.sleep(delay)
 
 
 def main():
@@ -41,10 +62,7 @@ def main():
         instructions = (ROOT / 'packaging/MACOS-START.txt').read_text().replace('__APP_VERSION__', version)
         (source / 'START-HERE.txt').write_text(instructions)
         image = work / name
-        subprocess.run([
-            '/usr/bin/hdiutil', 'create', '-volname', 'OpenConnect EZ',
-            '-srcfolder', source, '-fs', 'HFS+', '-format', 'UDZO', image,
-        ], check=True)
+        create_image(source, image)
         subprocess.run(['/usr/bin/hdiutil', 'verify', image], check=True)
         mount = work / 'mounted'
         mount.mkdir()

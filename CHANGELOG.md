@@ -4,6 +4,8 @@
 
 ## 0.3.6 — 2026-12-03
 
+- Isolate macOS process/PTY tests and retry transient disk-image service busy errors during DMG creation.
+
 - Add a collapsible profiles sidebar with vector menu-open/menu-close controls. Connection settings and Session output fill the freed width; expanding restores the previous sidebar width.
 - Keep Add profile and Settings stacked vertically, with text labels in expanded mode and compact icons in the 44 px rail. Hide the title and caption in compact mode and show one tooltip per icon button.
 - Standardize buttons and single-line text inputs at 28 px high, center field text vertically, and align form labels, the sidebar title and menu icon.
