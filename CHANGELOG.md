@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Offer None, Icon, and Background tray color modes. Background uses a white symbol on a rounded status-colored pill.
+- Keep the profiles sidebar toggle at the same top-left position when collapsing or expanding the panel.
+
 ## 0.3.8 — 2026-12-04
 
 - Add Material Design Icons to Send, Use VPN password and Clear session output. Place the Clear icon before Debug and add a tooltip to the VPN password action.

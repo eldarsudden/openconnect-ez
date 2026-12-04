@@ -24,12 +24,52 @@ impl Theme {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayColorMode {
+    #[default]
+    None,
+    Icon,
+    Background,
+}
+
+impl TrayColorMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Icon => "Icon",
+            Self::Background => "Background",
+        }
+    }
+
+    fn deserialize_setting<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum SavedMode {
+            Current(TrayColorMode),
+            Legacy(bool),
+        }
+
+        Ok(match SavedMode::deserialize(deserializer)? {
+            SavedMode::Current(mode) => mode,
+            SavedMode::Legacy(false) => Self::None,
+            SavedMode::Legacy(true) => Self::Icon,
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub version: u32,
     pub theme: Theme,
-    pub color_tray_icon: bool,
+    #[serde(
+        alias = "color_tray_icon",
+        deserialize_with = "TrayColorMode::deserialize_setting"
+    )]
+    pub tray_color_mode: TrayColorMode,
     pub auto_connect: crate::startup::Settings,
     pub minimize_on_connect: bool,
     pub profiles: Vec<Profile>,
@@ -40,7 +80,7 @@ impl Default for Config {
         Self {
             version: 1,
             theme: Theme::System,
-            color_tray_icon: false,
+            tray_color_mode: TrayColorMode::None,
             auto_connect: crate::startup::Settings::default(),
             minimize_on_connect: false,
             profiles: vec![Profile::default()],
@@ -82,13 +122,13 @@ impl Config {
         saved.save()
     }
 
-    pub fn save_tray_icon_color(enabled: bool) -> Result<()> {
-        Self::save_tray_icon_color_to(enabled, &config_path()?)
+    pub fn save_tray_color_mode(mode: TrayColorMode) -> Result<()> {
+        Self::save_tray_color_mode_to(mode, &config_path()?)
     }
 
-    fn save_tray_icon_color_to(enabled: bool, path: &std::path::Path) -> Result<()> {
+    fn save_tray_color_mode_to(mode: TrayColorMode, path: &std::path::Path) -> Result<()> {
         let mut saved = Self::load_from(path)?;
-        saved.color_tray_icon = enabled;
+        saved.tray_color_mode = mode;
         saved.save_to(path)
     }
 
@@ -173,7 +213,37 @@ mod tests {
         assert!(!serde_json::to_string(&config).unwrap().contains("binary"));
         assert!(config.profiles.is_empty());
         assert!(!config.minimize_on_connect);
-        assert!(!config.color_tray_icon);
+        assert_eq!(config.tray_color_mode, TrayColorMode::None);
+    }
+
+    #[test]
+    fn tray_color_setting_reads_legacy_flags_and_round_trips_modes() {
+        for (flag, expected) in [(false, TrayColorMode::None), (true, TrayColorMode::Icon)] {
+            let config: Config = serde_json::from_value(serde_json::json!({
+                "color_tray_icon": flag
+            }))
+            .unwrap();
+            assert_eq!(config.tray_color_mode, expected);
+        }
+
+        for mode in [
+            TrayColorMode::None,
+            TrayColorMode::Icon,
+            TrayColorMode::Background,
+        ] {
+            let config = Config {
+                tray_color_mode: mode,
+                ..Config::default()
+            };
+            let saved = serde_json::to_value(config).unwrap();
+            assert!(saved.get("color_tray_icon").is_none());
+            assert_eq!(
+                serde_json::from_value::<Config>(saved)
+                    .unwrap()
+                    .tray_color_mode,
+                mode
+            );
+        }
     }
 
     #[test]
@@ -202,10 +272,10 @@ mod tests {
         assert!(restored.theme == Theme::Dark);
         assert!(restored.auto_connect == settings);
         Config::save_minimize_on_connect_to(true, &path).unwrap();
-        Config::save_tray_icon_color_to(true, &path).unwrap();
+        Config::save_tray_color_mode_to(TrayColorMode::Background, &path).unwrap();
         let restored = Config::load_from(&path).unwrap();
         assert!(restored.minimize_on_connect);
-        assert!(restored.color_tray_icon);
+        assert_eq!(restored.tray_color_mode, TrayColorMode::Background);
         assert_eq!(restored.profiles[0].name, "New connection");
         assert!(restored.theme == Theme::Dark);
         assert!(restored.auto_connect == settings);

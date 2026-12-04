@@ -20,7 +20,7 @@ mod tray;
 mod updates;
 mod window_activity;
 
-use config::{Config, Theme};
+use config::{Config, Theme, TrayColorMode};
 use connection::ConnectionState;
 use eframe::egui::{self, Color32, RichText};
 use session::{Output, Session};
@@ -284,7 +284,7 @@ impl App {
             Err(error) => (Config::default(), format!("{error:#}"), true),
         };
         cc.egui_ctx.set_theme(config.theme.preference());
-        let tray = match tray::Tray::new(&cc.egui_ctx, config.color_tray_icon) {
+        let tray = match tray::Tray::new(&cc.egui_ctx, config.tray_color_mode) {
             Ok(tray) => Some(tray),
             Err(error) => {
                 message.push_str(&format!("\nMenu bar icon unavailable: {error:#}"));
@@ -763,7 +763,11 @@ impl App {
     fn profiles(
         &mut self,
         ctx: &egui::Context,
-    ) -> egui::InnerResponse<(Option<egui::scroll_area::ScrollAreaOutput<()>>, egui::Rect)> {
+    ) -> egui::InnerResponse<(
+        Option<egui::scroll_area::ScrollAreaOutput<()>>,
+        egui::Rect,
+        egui::Rect,
+    )> {
         let compact = self.profiles_collapsed;
         let panel = if compact {
             egui::SidePanel::left("profiles_compact")
@@ -777,7 +781,8 @@ impl App {
                     .size()
                     .x
             });
-            let min_width = (title_width + 28.0 + ctx.style().spacing.item_spacing.x + 16.0).ceil();
+            let min_width =
+                (title_width + BUTTON_HEIGHT + ctx.style().spacing.item_spacing.x + 16.0).ceil();
             egui::SidePanel::left("profiles")
                 .default_width(min_width)
                 .min_width(min_width)
@@ -869,28 +874,25 @@ impl App {
                     ui.add_space(actions_top_padding);
                 });
             ui.add_space(16.0);
-            if compact {
-                ui.vertical_centered(|ui| {
-                    if sidebar_toggle(ui, true).clicked() {
-                        self.profiles_collapsed = false;
-                        ui.ctx().request_repaint();
-                    }
-                });
-                return (None, footer.response.rect);
-            }
-            ui.allocate_ui_with_layout(
+            let header = ui.allocate_ui_with_layout(
                 egui::vec2(ui.available_width(), BUTTON_HEIGHT),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
-                    ui.heading("OpenConnect EZ");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if sidebar_toggle(ui, false).clicked() {
-                            self.profiles_collapsed = true;
-                            ui.ctx().request_repaint();
-                        }
-                    });
+                    let toggle = sidebar_toggle(ui, compact);
+                    if !compact {
+                        ui.heading("OpenConnect EZ");
+                    }
+                    toggle
                 },
             );
+            let toggle = header.inner;
+            if toggle.clicked() {
+                self.profiles_collapsed = !compact;
+                ctx.request_repaint();
+            }
+            if compact {
+                return (None, footer.response.rect, toggle.rect);
+            }
             ui.add_space(24.0);
             ui.label(RichText::new("PROFILES").small().strong());
             let list_bottom = footer.response.rect.top() - 10.0;
@@ -932,7 +934,7 @@ impl App {
                         });
                 });
             self.reveal_selected_profile = false;
-            (Some(list), footer.response.rect)
+            (Some(list), footer.response.rect, toggle.rect)
         })
     }
 
@@ -1716,7 +1718,7 @@ impl eframe::App for App {
                 self.state,
                 self.session.is_some(),
                 can_connect,
-                self.config.color_tray_icon,
+                self.config.tray_color_mode,
                 self.started.map(|s| s.elapsed()),
             )
         {
@@ -1780,14 +1782,32 @@ impl eframe::App for App {
                     ctx.set_theme(self.config.theme.preference());
                     if !self.isolated_preview && !self.load_failed && let Err(error) = Config::save_theme(self.config.theme) { self.message = format!("Cannot save appearance: {error:#}"); }
                 }
-                let previous_tray_color = self.config.color_tray_icon;
-                let tray_color = ui.add_enabled(
-                    !self.load_failed,
-                    egui::Checkbox::new(&mut self.config.color_tray_icon, "Color-code the tray icon"),
-                );
-                if tray_color.changed() {
-                    if !self.isolated_preview && let Err(error) = Config::save_tray_icon_color(self.config.color_tray_icon) {
-                        self.config.color_tray_icon = previous_tray_color;
+                let previous_tray_mode = self.config.tray_color_mode;
+                ui.add_enabled_ui(!self.load_failed, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Color-code the tray icon");
+                        egui::ComboBox::from_id_salt("tray_color_mode")
+                            .selected_text(self.config.tray_color_mode.label())
+                            .show_ui(ui, |ui| {
+                                for mode in [
+                                    TrayColorMode::None,
+                                    TrayColorMode::Icon,
+                                    TrayColorMode::Background,
+                                ] {
+                                    ui.selectable_value(
+                                        &mut self.config.tray_color_mode,
+                                        mode,
+                                        mode.label(),
+                                    );
+                                }
+                            });
+                    });
+                });
+                if previous_tray_mode != self.config.tray_color_mode {
+                    if !self.isolated_preview
+                        && let Err(error) = Config::save_tray_color_mode(self.config.tray_color_mode)
+                    {
+                        self.config.tray_color_mode = previous_tray_mode;
                         self.message = format!("Cannot save tray appearance: {error:#}");
                     }
                     ctx.request_repaint();
@@ -2054,6 +2074,12 @@ mod layout_tests {
                     let sidebar = app.profiles(ctx);
                     let main = app.right_panel(ctx);
                     assert_eq!(sidebar.inner.0.is_none(), compact);
+                    assert_eq!(
+                        sidebar.inner.2.left_top() - sidebar.response.rect.left_top(),
+                        egui::vec2(8.0, 18.0),
+                        "The sidebar toggle must keep its top-left inset in both layouts"
+                    );
+                    assert_eq!(sidebar.inner.2.size(), egui::Vec2::splat(BUTTON_HEIGHT));
                     assert!(
                         viewport.contains_rect(sidebar.inner.1),
                         "Footer outside viewport: {:?}",
@@ -2115,7 +2141,7 @@ mod layout_tests {
                 },
             );
             let panel = last.take().unwrap();
-            let (list, footer) = panel.inner;
+            let (list, footer, _) = panel.inner;
             let list = list.unwrap();
             assert!(
                 viewport.contains_rect(footer),
@@ -2154,7 +2180,7 @@ mod layout_tests {
                     },
                 );
             }
-            let (scrolled, after_footer) = last.take().unwrap().inner;
+            let (scrolled, after_footer, _) = last.take().unwrap().inner;
             let scrolled = scrolled.unwrap();
             assert!(
                 scrolled.state.offset.y > 0.0,
