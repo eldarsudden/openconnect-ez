@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.3.7 — 2026-12-04
+
+- Show Connect in the tray menu when no VPN session is running. It uses the selected profile and follows the same availability rules as the Connect button in the main window. The tray switches to Disconnect while a session is running.
+- Add a 12 px gap between the connection status and Connection settings.
+
 ## 0.3.6 — 2026-12-03
 
 - Isolate macOS process/PTY tests and retry transient disk-image service busy errors during DMG creation.

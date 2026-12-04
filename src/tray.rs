@@ -2,7 +2,11 @@ use crate::connection::ConnectionState;
 use anyhow::Result;
 use eframe::egui;
 use std::{
-    sync::mpsc::{self, Receiver},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver},
+    },
     time::Duration,
 };
 use tray_icon::{
@@ -10,9 +14,10 @@ use tray_icon::{
     menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Show,
+    Connect,
     Disconnect,
     Quit,
 }
@@ -20,11 +25,12 @@ pub enum Action {
 pub struct Tray {
     icon: TrayIcon,
     status: MenuItem,
-    disconnect: MenuItem,
+    connection: MenuItem,
     pub actions: Receiver<Action>,
     state: ConnectionState,
     status_text: String,
-    process_running: bool,
+    process_running: Arc<AtomicBool>,
+    connection_enabled: bool,
 }
 
 impl Tray {
@@ -53,13 +59,13 @@ impl Tray {
         let menu = Menu::new();
         let status = MenuItem::new("Disconnected", false, None);
         let show = MenuItem::new("Show OpenConnect EZ", true, None);
-        let disconnect = MenuItem::new("Disconnect", false, None);
+        let connection = MenuItem::new("Connect", false, None);
         let quit = MenuItem::new("Quit OpenConnect EZ", true, None);
         menu.append_items(&[
             &status,
             &PredefinedMenuItem::separator(),
             &show,
-            &disconnect,
+            &connection,
             &PredefinedMenuItem::separator(),
             &quit,
         ])?;
@@ -70,17 +76,19 @@ impl Tray {
             .with_icon_as_template(true)
             .build()?;
         let (sender, actions) = mpsc::channel();
-        let (show_id, disconnect_id, quit_id) = (
+        let (show_id, connection_id, quit_id) = (
             show.id().clone(),
-            disconnect.id().clone(),
+            connection.id().clone(),
             quit.id().clone(),
         );
         let ctx = ctx.clone();
+        let process_running = Arc::new(AtomicBool::new(false));
+        let running_at_click = Arc::clone(&process_running);
         MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
             let action = if event.id == show_id {
                 Some(Action::Show)
-            } else if event.id == disconnect_id {
-                Some(Action::Disconnect)
+            } else if event.id == connection_id {
+                Some(connection_item(running_at_click.load(Ordering::Relaxed), false).0)
             } else if event.id == quit_id {
                 Some(Action::Quit)
             } else {
@@ -98,11 +106,12 @@ impl Tray {
         Ok(Self {
             icon,
             status,
-            disconnect,
+            connection,
             actions,
             state: ConnectionState::Disconnected,
             status_text: "Disconnected".into(),
-            process_running: false,
+            process_running,
+            connection_enabled: false,
         })
     }
 
@@ -110,11 +119,20 @@ impl Tray {
         &mut self,
         state: ConnectionState,
         process_running: bool,
+        can_connect: bool,
         elapsed: Option<Duration>,
     ) -> Result<()> {
-        if self.process_running != process_running {
-            self.disconnect.set_enabled(process_running);
-            self.process_running = process_running;
+        let (_, title, enabled) = connection_item(process_running, can_connect);
+        if self
+            .process_running
+            .swap(process_running, Ordering::Relaxed)
+            != process_running
+        {
+            self.connection.set_text(title);
+        }
+        if self.connection_enabled != enabled {
+            self.connection.set_enabled(enabled);
+            self.connection_enabled = enabled;
         }
         if self.state != state {
             self.icon.set_icon_with_as_template(
@@ -141,6 +159,14 @@ impl Tray {
     }
 }
 
+fn connection_item(process_running: bool, can_connect: bool) -> (Action, &'static str, bool) {
+    if process_running {
+        (Action::Disconnect, "Disconnect", true)
+    } else {
+        (Action::Connect, "Connect", can_connect)
+    }
+}
+
 fn icon_for(state: ConnectionState) -> Result<Icon> {
     let bytes: &[u8] = match state {
         ConnectionState::Disconnected => include_bytes!("../assets/tray-idle.png"),
@@ -150,4 +176,25 @@ fn icon_for(state: ConnectionState) -> Result<Icon> {
     };
     let image = eframe::icon_data::from_png_bytes(bytes)?;
     Ok(Icon::from_rgba(image.rgba, image.width, image.height)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action, connection_item};
+
+    #[test]
+    fn tray_connection_action_switches_with_the_session() {
+        assert_eq!(
+            connection_item(true, false),
+            (Action::Disconnect, "Disconnect", true)
+        );
+        assert_eq!(
+            connection_item(false, true),
+            (Action::Connect, "Connect", true)
+        );
+        assert_eq!(
+            connection_item(false, false),
+            (Action::Connect, "Connect", false)
+        );
+    }
 }

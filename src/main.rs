@@ -453,7 +453,17 @@ impl App {
         }
     }
 
+    fn can_connect(&self) -> bool {
+        self.session.is_none()
+            && !self.quitting
+            && !self.load_failed
+            && !self.config.profiles.is_empty()
+    }
+
     fn connect(&mut self, ctx: &egui::Context) {
+        if !self.can_connect() {
+            return;
+        }
         if self.isolated_preview {
             self.message = "VPN connections are disabled in this preview".into();
             return;
@@ -966,7 +976,10 @@ impl App {
                 self.disconnect();
             }
         } else if ui
-            .add_enabled(editable, action_button("Connect", &self.connect_icon))
+            .add_enabled(
+                self.can_connect(),
+                action_button("Connect", &self.connect_icon),
+            )
             .clicked()
         {
             self.connect(ui.ctx());
@@ -1255,6 +1268,7 @@ impl App {
         egui::scroll_area::ScrollAreaOutput<egui::Rect>,
         egui::Rect,
         egui::Rect,
+        egui::Rect,
     )> {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
@@ -1299,8 +1313,8 @@ impl App {
             });
             ui.add_space(4.0);
             let section_spacing = ui.spacing().item_spacing.y;
-            ui.spacing_mut().item_spacing.y = 4.0;
-            egui::Frame::NONE
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let status = egui::Frame::NONE
                 .inner_margin(settings_margin)
                 .show(ui, |ui| {
                     ui.with_layout(egui::Layout::top_down(egui::Align::RIGHT), |ui| {
@@ -1339,6 +1353,7 @@ impl App {
                         .on_hover_text(status);
                     });
                 });
+            ui.add_space(f32::from(SECTION_TOP_INSET));
             ui.spacing_mut().item_spacing.y = section_spacing;
             // The output panel is already painted. Bound the settings painter
             // too: ScrollArea normally expands its clip for widget shadows,
@@ -1362,7 +1377,12 @@ impl App {
                     ui.add_space(16.0);
                     ui.clip_rect()
                 });
-            (settings, terminal.response.rect, terminal.inner)
+            (
+                settings,
+                terminal.response.rect,
+                terminal.inner,
+                status.response.rect,
+            )
         })
     }
 
@@ -1585,6 +1605,12 @@ impl eframe::App for App {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
+                tray::Action::Connect => {
+                    if self.can_connect() {
+                        dock::show(ctx);
+                        self.connect(ctx);
+                    }
+                }
                 tray::Action::Disconnect => self.disconnect(),
                 tray::Action::Quit => self.request_quit(ctx),
             }
@@ -1637,10 +1663,12 @@ impl eframe::App for App {
                 self.quitting = false;
             }
         }
+        let can_connect = self.can_connect();
         if let Some(tray) = &mut self.tray
             && let Err(error) = tray.update(
                 self.state,
                 self.session.is_some(),
+                can_connect,
                 self.started.map(|s| s.elapsed()),
             )
         {
@@ -1916,6 +1944,16 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    #[test]
+    fn a_failed_connection_with_no_session_can_be_retried() {
+        let ctx = egui::Context::default();
+        let mut app = App::from_config(&ctx, Config::default(), false, String::new(), None);
+        app.state = ConnectionState::Failed;
+        assert!(app.can_connect());
+        app.load_failed = true;
+        assert!(!app.can_connect());
+    }
 
     #[test]
     fn connection_clock_keeps_hours_minutes_seconds_and_does_not_wrap_at_midnight() {
@@ -2229,7 +2267,12 @@ mod layout_tests {
                             "{width}x{height}, sidebar {sidebar}: panel {:?}",
                             panel.response.rect
                         );
-                        let (body, terminal, controls) = panel.inner;
+                        let (body, terminal, controls, status) = panel.inner;
+                        assert!(
+                            body.inner_rect.top() - status.bottom()
+                                >= f32::from(SECTION_TOP_INSET) - 0.5,
+                            "Status and Connection settings must have the section inset between them"
+                        );
                         assert!(viewport.expand(1.0).contains_rect(terminal));
                         assert!(terminal.expand(1.0).contains_rect(controls), "Reply controls must remain inside the pinned output panel: {controls:?} vs {terminal:?}");
                         assert!((terminal.bottom() - panel.response.rect.bottom() + 8.0).abs() <= 2.0, "Output must remain anchored to the bottom");
