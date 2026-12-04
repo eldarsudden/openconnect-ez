@@ -12,7 +12,7 @@ Click Connect and answer requests in Session output, or use Batch mode. Use Send
 
 Closing the main window hides it in the tray and keeps the VPN running. Use the tray menu or Dock icon to show it. Disconnect interrupts OpenConnect; Quit and Command-Q wait for its network cleanup before exiting. A stalled engine can delay shutdown; there is no unconditional forced kill.
 
-The tray uses a neutral icon for disconnected, yellow for connecting/authenticating/reconnecting/stopping, green for successful tunnel setup, and red for failure. Tunnel state comes from session-specific network-script events, not process startup or a connectivity probe.
+The tray icon is monochrome by default. In Settings → Appearance, enable Color-code the tray icon to show yellow for connecting, authenticating, reconnecting or stopping, green for successful tunnel setup, and red for failure. Tunnel state comes from session-specific network-script events, not process startup or a connectivity probe.
 
 ## Application information and updates
 

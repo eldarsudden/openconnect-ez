@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.3.8 — 2026-12-04
+
+- Add Material Design Icons to Send, Use VPN password and Clear session output. Place the Clear icon before Debug and add a tooltip to the VPN password action.
+- Use a monochrome tray icon by default. Allow color-coded states in Settings.
+
 ## 0.3.7 — 2026-12-04
 
 - Show Connect in the tray menu when no VPN session is running. It uses the selected profile and follows the same availability rules as the Connect button in the main window. The tray switches to Disconnect while a session is running.

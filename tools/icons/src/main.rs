@@ -17,7 +17,7 @@ fn main() {
         let tray = fs::read_to_string(assets.join(symbol)).unwrap();
         render(&tray.replace("<path ", &format!("<path fill=\"{color}\" ")), 44, &assets.join(format!("tray-{state}.png")));
     }
-    for (symbol, output) in [("trash-can-outline", "delete-profile"), ("link-variant", "connect-profile"), ("link-variant-off", "disconnect-profile"), ("content-save-outline", "save-profile"), ("plus", "add-profile"), ("cog-outline", "settings")] {
+    for (symbol, output) in [("trash-can-outline", "delete-profile"), ("link-variant", "connect-profile"), ("link-variant-off", "disconnect-profile"), ("content-save-outline", "save-profile"), ("plus", "add-profile"), ("cog-outline", "settings"), ("send", "send-response"), ("keyboard", "use-vpn-password"), ("broom", "clear-output")] {
         let svg = fs::read_to_string(assets.join(format!("mdi-{symbol}.svg"))).unwrap();
         render(&svg.replace("<path ", "<path fill=\"#FFFFFF\" "), 48, &assets.join(format!("{output}.png")));
     }

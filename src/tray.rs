@@ -31,10 +31,11 @@ pub struct Tray {
     status_text: String,
     process_running: Arc<AtomicBool>,
     connection_enabled: bool,
+    color_tray_icon: bool,
 }
 
 impl Tray {
-    pub fn new(ctx: &egui::Context) -> Result<Self> {
+    pub fn new(ctx: &egui::Context, color_tray_icon: bool) -> Result<Self> {
         #[cfg(target_os = "linux")]
         {
             use gtk::glib::variant::ToVariant;
@@ -72,7 +73,7 @@ impl Tray {
         let icon = TrayIconBuilder::new()
             .with_tooltip("OpenConnect EZ — Disconnected")
             .with_menu(Box::new(menu))
-            .with_icon(icon_for(ConnectionState::Disconnected)?)
+            .with_icon(icon_for(ConnectionState::Disconnected, color_tray_icon)?)
             .with_icon_as_template(true)
             .build()?;
         let (sender, actions) = mpsc::channel();
@@ -112,6 +113,7 @@ impl Tray {
             status_text: "Disconnected".into(),
             process_running,
             connection_enabled: false,
+            color_tray_icon,
         })
     }
 
@@ -120,6 +122,7 @@ impl Tray {
         state: ConnectionState,
         process_running: bool,
         can_connect: bool,
+        color_tray_icon: bool,
         elapsed: Option<Duration>,
     ) -> Result<()> {
         let (_, title, enabled) = connection_item(process_running, can_connect);
@@ -134,12 +137,17 @@ impl Tray {
             self.connection.set_enabled(enabled);
             self.connection_enabled = enabled;
         }
-        if self.state != state {
+        if self.state != state || self.color_tray_icon != color_tray_icon {
+            let icon = Some(icon_for(state, color_tray_icon)?);
+            #[cfg(target_os = "macos")]
             self.icon.set_icon_with_as_template(
-                Some(icon_for(state)?),
-                state == ConnectionState::Disconnected,
+                icon,
+                !color_tray_icon || state == ConnectionState::Disconnected,
             )?;
+            #[cfg(not(target_os = "macos"))]
+            self.icon.set_icon(icon)?;
             self.state = state;
+            self.color_tray_icon = color_tray_icon;
         }
         let text = if state == ConnectionState::Connected {
             format!(
@@ -167,20 +175,65 @@ fn connection_item(process_running: bool, can_connect: bool) -> (Action, &'stati
     }
 }
 
-fn icon_for(state: ConnectionState) -> Result<Icon> {
+fn icon_for(state: ConnectionState, color_tray_icon: bool) -> Result<Icon> {
+    let image = icon_image(state, color_tray_icon)?;
+    Ok(Icon::from_rgba(image.rgba, image.width, image.height)?)
+}
+
+fn icon_image(state: ConnectionState, color_tray_icon: bool) -> Result<egui::IconData> {
     let bytes: &[u8] = match state {
         ConnectionState::Disconnected => include_bytes!("../assets/tray-idle.png"),
         ConnectionState::Connected => include_bytes!("../assets/tray-connected.png"),
         ConnectionState::Failed => include_bytes!("../assets/tray-error.png"),
         _ => include_bytes!("../assets/tray-working.png"),
     };
-    let image = eframe::icon_data::from_png_bytes(bytes)?;
-    Ok(Icon::from_rgba(image.rgba, image.width, image.height)?)
+    let mut image = eframe::icon_data::from_png_bytes(bytes)?;
+    if !color_tray_icon {
+        let gray = if cfg!(target_os = "macos") { 0 } else { 128 };
+        for pixel in image.rgba.as_chunks_mut::<4>().0 {
+            pixel[..3].fill(gray);
+        }
+    }
+    Ok(image)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, connection_item};
+    use super::{Action, ConnectionState, connection_item, icon_image};
+
+    #[test]
+    fn monochrome_tray_icons_keep_the_state_symbol_and_transparency() {
+        for state in [
+            ConnectionState::Disconnected,
+            ConnectionState::Connecting,
+            ConnectionState::Connected,
+            ConnectionState::Failed,
+        ] {
+            let mono = icon_image(state, false).unwrap();
+            let color = icon_image(state, true).unwrap();
+            assert_eq!((mono.width, mono.height), (color.width, color.height));
+            for (mono, color) in mono
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(color.rgba.as_chunks::<4>().0)
+            {
+                assert_eq!(mono[0], mono[1]);
+                assert_eq!(mono[1], mono[2]);
+                assert_eq!(mono[3], color[3]);
+            }
+        }
+        let color = icon_image(ConnectionState::Connected, true).unwrap();
+        assert!(
+            color
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[3] != 0 && p[1] > p[0])
+        );
+    }
 
     #[test]
     fn tray_connection_action_switches_with_the_session() {

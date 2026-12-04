@@ -29,6 +29,7 @@ impl Theme {
 pub struct Config {
     pub version: u32,
     pub theme: Theme,
+    pub color_tray_icon: bool,
     pub auto_connect: crate::startup::Settings,
     pub minimize_on_connect: bool,
     pub profiles: Vec<Profile>,
@@ -39,6 +40,7 @@ impl Default for Config {
         Self {
             version: 1,
             theme: Theme::System,
+            color_tray_icon: false,
             auto_connect: crate::startup::Settings::default(),
             minimize_on_connect: false,
             profiles: vec![Profile::default()],
@@ -78,6 +80,16 @@ impl Config {
         let mut saved = Self::load()?;
         saved.theme = theme;
         saved.save()
+    }
+
+    pub fn save_tray_icon_color(enabled: bool) -> Result<()> {
+        Self::save_tray_icon_color_to(enabled, &config_path()?)
+    }
+
+    fn save_tray_icon_color_to(enabled: bool, path: &std::path::Path) -> Result<()> {
+        let mut saved = Self::load_from(path)?;
+        saved.color_tray_icon = enabled;
+        saved.save_to(path)
     }
 
     pub fn save_auto_connect(settings: &crate::startup::Settings) -> Result<()> {
@@ -161,6 +173,7 @@ mod tests {
         assert!(!serde_json::to_string(&config).unwrap().contains("binary"));
         assert!(config.profiles.is_empty());
         assert!(!config.minimize_on_connect);
+        assert!(!config.color_tray_icon);
     }
 
     #[test]
@@ -189,8 +202,10 @@ mod tests {
         assert!(restored.theme == Theme::Dark);
         assert!(restored.auto_connect == settings);
         Config::save_minimize_on_connect_to(true, &path).unwrap();
+        Config::save_tray_icon_color_to(true, &path).unwrap();
         let restored = Config::load_from(&path).unwrap();
         assert!(restored.minimize_on_connect);
+        assert!(restored.color_tray_icon);
         assert_eq!(restored.profiles[0].name, "New connection");
         assert!(restored.theme == Theme::Dark);
         assert!(restored.auto_connect == settings);

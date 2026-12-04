@@ -29,6 +29,8 @@ use zeroize::Zeroize;
 
 const SECTION_TOP_INSET: i8 = 12;
 const BUTTON_HEIGHT: f32 = 28.0;
+const ACTION_ICON_SIZE: f32 = 20.0;
+const HELP_ICON_SIZE: f32 = 16.0;
 
 fn singleline(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text)
@@ -62,13 +64,14 @@ fn load_action_icon(ctx: &egui::Context, name: &str, bytes: &[u8]) -> egui::Text
 fn action_button<'a>(label: &'static str, icon: &'a egui::TextureHandle) -> egui::Button<'a> {
     egui::Button::new((
         label,
-        egui::Image::new(icon).fit_to_exact_size(egui::vec2(20.0, 20.0)),
+        egui::Image::new(icon).fit_to_exact_size(egui::Vec2::splat(ACTION_ICON_SIZE)),
     ))
     .image_tint_follows_text_color(true)
 }
 
 fn help_hint(ui: &mut egui::Ui, text: &str) {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(egui::Vec2::splat(HELP_ICON_SIZE), egui::Sense::hover());
     // mdi-information-outline's 24x24 geometry: a ring (radii 8/10) and
     // two rectangles for the "i". Keep it vector at every display scale.
     let scale = rect.width() / 24.0;
@@ -95,8 +98,10 @@ fn help_hint(ui: &mut egui::Ui, text: &str) {
 }
 
 fn icon_button(icon: &egui::TextureHandle) -> egui::Button<'_> {
-    egui::Button::image(egui::Image::new(icon).fit_to_exact_size(egui::vec2(20.0, 20.0)))
-        .image_tint_follows_text_color(true)
+    egui::Button::image(
+        egui::Image::new(icon).fit_to_exact_size(egui::Vec2::splat(ACTION_ICON_SIZE)),
+    )
+    .image_tint_follows_text_color(true)
 }
 
 fn compact_button(ui: &mut egui::Ui, button: egui::Button<'_>, label: &str) -> egui::Response {
@@ -222,6 +227,9 @@ struct App {
     save_icon: egui::TextureHandle,
     add_icon: egui::TextureHandle,
     settings_icon: egui::TextureHandle,
+    send_icon: egui::TextureHandle,
+    vpn_password_icon: egui::TextureHandle,
+    clear_icon: egui::TextureHandle,
     load_failed: bool,
     dirty: bool,
     message: String,
@@ -276,7 +284,7 @@ impl App {
             Err(error) => (Config::default(), format!("{error:#}"), true),
         };
         cc.egui_ctx.set_theme(config.theme.preference());
-        let tray = match tray::Tray::new(&cc.egui_ctx) {
+        let tray = match tray::Tray::new(&cc.egui_ctx, config.color_tray_icon) {
             Ok(tray) => Some(tray),
             Err(error) => {
                 message.push_str(&format!("\nMenu bar icon unavailable: {error:#}"));
@@ -390,6 +398,21 @@ impl App {
                 ctx,
                 "settings",
                 include_bytes!("../assets/settings.png"),
+            ),
+            send_icon: load_action_icon(
+                ctx,
+                "send-response",
+                include_bytes!("../assets/send-response.png"),
+            ),
+            vpn_password_icon: load_action_icon(
+                ctx,
+                "use-vpn-password",
+                include_bytes!("../assets/use-vpn-password.png"),
+            ),
+            clear_icon: load_action_icon(
+                ctx,
+                "clear-output",
+                include_bytes!("../assets/clear-output.png"),
             ),
             load_failed,
             dirty: false,
@@ -1390,6 +1413,11 @@ impl App {
         ui.horizontal(|ui| {
             ui.strong("Session output");
             help_hint(ui, "Read the prompt, then send a response below. Certificate decisions are handled by OpenConnect.");
+            if self.session.is_none()
+                && compact_button(ui, icon_button(&self.clear_icon), "Clear session output").clicked()
+            {
+                self.terminal = session_log::SessionLog::new();
+            }
             if let Some(profile) = self.config.profiles.get_mut(self.selected) {
                 let debug = ui.add_enabled(
                     self.session.is_none() && !self.load_failed,
@@ -1401,9 +1429,6 @@ impl App {
                 debug
                     .on_hover_text("Save with this profile. Enable verbose OpenConnect output for the next connection.")
                     .on_disabled_hover_text("Disconnect before changing this profile's debug output.");
-            }
-            if self.session.is_none() && ui.button("Clear").clicked() {
-                self.terminal = session_log::SessionLog::new();
             }
         });
         let batch_enabled = self
@@ -1457,30 +1482,50 @@ impl App {
                 .profiles
                 .get(self.selected)
                 .is_some_and(|p| p.remember_password || !p.password.is_empty());
-            let password_label = if self
+            let (password_label, password_hint) = if self
                 .config
                 .profiles
                 .get(self.selected)
                 .is_some_and(|p| p.remember_password)
             {
-                "Send saved VPN password"
+                (
+                    "Send saved VPN password",
+                    "Send this profile’s VPN password from the credential store. The terminal must have echo turned off.",
+                )
             } else {
-                "Use VPN password"
+                (
+                    "Use VPN password",
+                    "Send the VPN password entered in Connection settings. The terminal must have echo turned off.",
+                )
             };
-            let password_button_width = if batch_enabled {
-                0.0
-            } else {
-                let font = egui::TextStyle::Button.resolve(ui.style());
-                ui.fonts_mut(|fonts| fonts.layout_no_wrap(password_label.into(), font, Color32::WHITE).size().x)
-                    + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
+            let spacing = ui.spacing();
+            let button_font = egui::TextStyle::Button.resolve(ui.style());
+            let text_width = |text, font| {
+                ui.fonts_mut(|fonts| {
+                    fonts.layout_no_wrap(text, font, Color32::WHITE).size().x
+                })
             };
-            let reply_width = (ui.available_width() - 200.0 - password_button_width).max(24.0);
+            let button_width = |text: &str| {
+                text_width(text.into(), button_font.clone())
+                    + ACTION_ICON_SIZE + spacing.icon_spacing + 2.0 * spacing.button_padding.x
+            };
+            let secret_width = text_width("Secret".into(), egui::TextStyle::Body.resolve(ui.style()))
+                + spacing.icon_width + spacing.icon_spacing;
+            let controls_width = secret_width + HELP_ICON_SIZE + button_width("Send")
+                + 3.0 * spacing.item_spacing.x
+                + if batch_enabled {
+                    0.0
+                } else {
+                    button_width(password_label) + spacing.item_spacing.x
+                };
+            let reply_width = (ui.available_width() - controls_width).max(24.0);
             ui.horizontal(|ui| {
-                let response = ui.add(
+                let response = ui.add_sized(
+                    [reply_width, BUTTON_HEIGHT],
                     singleline(&mut self.reply)
                         .password(self.secret)
                         .hint_text("Response to current prompt")
-                        .desired_width(reply_width),
+                        .desired_width(f32::INFINITY),
                 );
                 if self.focus_reply {
                     response.request_focus();
@@ -1491,7 +1536,9 @@ impl App {
                 help_hint(ui, "Secret input is masked and requires terminal echo to be off. Uncheck for group choices or yes/no.");
             if !batch_enabled
                 && ui
-                    .add_enabled(saved, egui::Button::new(password_label))
+                    .add_enabled(saved, action_button(password_label, &self.vpn_password_icon))
+                    .on_hover_text(password_hint)
+                    .on_disabled_hover_text(password_hint)
                     .clicked()
             {
                 let current_prompt = self.terminal.screen().contents();
@@ -1529,7 +1576,7 @@ impl App {
                 }
             }
                 let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (ui.button("Send").clicked() || enter)
+                if (ui.add(action_button("Send", &self.send_icon)).clicked() || enter)
                     && let Some(session) = &mut self.session
                 {
                     match session.send(&self.reply, self.secret) {
@@ -1669,6 +1716,7 @@ impl eframe::App for App {
                 self.state,
                 self.session.is_some(),
                 can_connect,
+                self.config.color_tray_icon,
                 self.started.map(|s| s.elapsed()),
             )
         {
@@ -1731,6 +1779,18 @@ impl eframe::App for App {
                 if previous != self.config.theme {
                     ctx.set_theme(self.config.theme.preference());
                     if !self.isolated_preview && !self.load_failed && let Err(error) = Config::save_theme(self.config.theme) { self.message = format!("Cannot save appearance: {error:#}"); }
+                }
+                let previous_tray_color = self.config.color_tray_icon;
+                let tray_color = ui.add_enabled(
+                    !self.load_failed,
+                    egui::Checkbox::new(&mut self.config.color_tray_icon, "Color-code the tray icon"),
+                );
+                if tray_color.changed() {
+                    if !self.isolated_preview && let Err(error) = Config::save_tray_icon_color(self.config.color_tray_icon) {
+                        self.config.color_tray_icon = previous_tray_color;
+                        self.message = format!("Cannot save tray appearance: {error:#}");
+                    }
+                    ctx.request_repaint();
                 }
                 ui.separator();
                 let previous_minimize = self.config.minimize_on_connect;
