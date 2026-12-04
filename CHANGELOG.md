@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.9 — 2026-12-04
+
 - Offer None, Icon, and Background tray color modes. Background uses a white symbol on a rounded status-colored pill.
 - Keep the profiles sidebar toggle at the same top-left position when collapsing or expanding the panel.
 
