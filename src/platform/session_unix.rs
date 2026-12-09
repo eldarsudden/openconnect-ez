@@ -262,7 +262,7 @@ mod tests {
     }
 
     #[test]
-    fn batch_pty_automates_vpn_password_but_waits_for_admin_and_otp() {
+    fn batch_pty_retries_the_password_once_then_waits_for_manual_input() {
         let mut command = CommandBuilder::new("/usr/bin/python3");
         command.args([
             "-u",
@@ -275,6 +275,8 @@ termios.tcsetattr(0, termios.TCSANOW, t)
 for prompt, expected in [
     ('macOS administrator password:', 'fixture-admin'),
     ('Password:', 'fixture-vpn'),
+    ('Login error.\nPassword:', 'fixture-vpn'),
+    ('Login error.\nPassword:', 'fixture-retry'),
     ('Response:', '123456'),
 ]:
     print(prompt, end=' ', flush=True)
@@ -297,6 +299,8 @@ print('AUTH_DONE', flush=True)
         .unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         let (mut admin_sent, mut password_sent, mut otp_sent) = (false, 0, false);
+        let mut retry_sent = false;
+        let mut manual_password_sent = false;
         loop {
             assert!(
                 Instant::now() < deadline,
@@ -312,11 +316,25 @@ print('AUTH_DONE', flush=True)
                 .unwrap()
             {
                 crate::batch::Event::PasswordSent => password_sent += 1,
-                crate::batch::Event::OtpRequired => {
+                crate::batch::Event::PasswordRetried => {
                     assert_eq!(password_sent, 1);
+                    assert!(!retry_sent);
+                    retry_sent = true;
+                }
+                crate::batch::Event::ManualPrompt(crate::batch::Prompt::Otp) => {
+                    assert_eq!(password_sent, 1);
+                    assert!(manual_password_sent);
                     session.send("123456", true).unwrap();
                     batch.manual_response(&screen);
                     otp_sent = true;
+                }
+                crate::batch::Event::ManualPrompt(crate::batch::Prompt::PasswordRetry) => {
+                    assert_eq!(password_sent, 1);
+                    assert!(retry_sent);
+                    assert!(!manual_password_sent);
+                    session.send("fixture-retry", true).unwrap();
+                    batch.manual_response(&screen);
+                    manual_password_sent = true;
                 }
                 crate::batch::Event::None => {}
             }
@@ -330,6 +348,7 @@ print('AUTH_DONE', flush=True)
             assert!(
                 !screen.contains("fixture-admin")
                     && !screen.contains("fixture-vpn")
+                    && !screen.contains("fixture-retry")
                     && !screen.contains("123456"),
                 "Secrets must not be echoed"
             );

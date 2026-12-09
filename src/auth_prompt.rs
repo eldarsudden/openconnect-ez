@@ -1,12 +1,14 @@
 use eframe::egui;
 use zeroize::Zeroizing;
 
+use crate::batch::Prompt;
+
 fn activate_application() {
     #[cfg(target_os = "macos")]
     if let Some(main_thread) = objc2::MainThreadMarker::new() {
         let app = objc2_app_kit::NSApplication::sharedApplication(main_thread);
         // Focusing an NSWindow alone is insufficient when the whole app is
-        // hidden. Restore the application before presenting its OTP window.
+        // hidden. Restore the application before presenting the prompt.
         app.unhideWithoutActivation();
         #[allow(deprecated)]
         app.activateIgnoringOtherApps(true);
@@ -20,29 +22,33 @@ pub enum Action {
 }
 
 pub struct Dialog {
-    pub code: Zeroizing<String>,
+    pub prompt: Prompt,
+    pub response: Zeroizing<String>,
     pub error: String,
     focus: bool,
     presentation_pending: bool,
 }
-impl Default for Dialog {
-    fn default() -> Self {
+impl Dialog {
+    pub fn new(prompt: Prompt) -> Self {
         Self {
-            code: Zeroizing::new(String::new()),
+            prompt,
+            response: Zeroizing::new(String::new()),
             error: String::new(),
             focus: true,
             presentation_pending: true,
         }
     }
-}
-impl Dialog {
-    fn content(&mut self, ui: &mut egui::Ui, name: &str) -> Option<Action> {
-        ui.heading("One-time password");
+    fn content(&mut self, ui: &mut egui::Ui, name: &str, submit: &str) -> Option<Action> {
+        let (heading, hint) = match self.prompt {
+            Prompt::Otp => ("One-time password", "OTP code"),
+            Prompt::PasswordRetry => ("Login failed", "VPN password"),
+        };
+        ui.heading(heading);
         ui.add(egui::Label::new(format!("Profile: {name}")).truncate());
         let response = ui.add(
-            crate::singleline(&mut *self.code)
+            crate::singleline(&mut *self.response)
                 .password(true)
-                .hint_text("OTP code")
+                .hint_text(hint)
                 .desired_width(f32::INFINITY),
         );
         if self.focus {
@@ -54,14 +60,15 @@ impl Dialog {
         }
         let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
         let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        let can_submit = !self.response.trim().is_empty();
         ui.horizontal(|ui| {
             if ui.button("Cancel").clicked() || escape {
                 return Some(Action::Cancel);
             }
             if ui
-                .add_enabled(!self.code.trim().is_empty(), egui::Button::new("Send OTP"))
+                .add_enabled(can_submit, egui::Button::new(submit))
                 .clicked()
-                || (enter && !self.code.trim().is_empty())
+                || (enter && can_submit)
             {
                 return Some(Action::Submit);
             }
@@ -70,7 +77,7 @@ impl Dialog {
         .inner
     }
     pub fn show(&mut self, ctx: &egui::Context, name: &str) -> Option<Action> {
-        // Restore the main window itself; OTP is an overlay inside that window.
+        // Restore the main window itself for the authentication overlay.
         // Keep requesting presentation until the OS confirms focus.
         if self.presentation_pending {
             activate_application();
@@ -90,7 +97,11 @@ impl Dialog {
         }
         let style = ctx.style();
         let font = egui::TextStyle::Button.resolve(&style);
-        let buttons_width: f32 = ["Cancel", "Send OTP"]
+        let submit = match self.prompt {
+            Prompt::Otp => "Send OTP",
+            Prompt::PasswordRetry => "Retry login",
+        };
+        let buttons_width: f32 = ["Cancel", submit]
             .iter()
             .map(|label| {
                 ctx.fonts_mut(|fonts| {
@@ -101,9 +112,9 @@ impl Dialog {
                 }) + 2.0 * style.spacing.button_padding.x
             })
             .sum();
-        let response = egui::Modal::new(egui::Id::new("vpn_otp_modal")).show(ctx, |ui| {
+        let response = egui::Modal::new(egui::Id::new("vpn_auth_prompt")).show(ctx, |ui| {
             ui.set_width((buttons_width + style.spacing.item_spacing.x).ceil());
-            self.content(ui, name)
+            self.content(ui, name, submit)
         });
         // A click used to bring the app forward must not dismiss authentication.
         // Cancel and Escape are handled explicitly by the form.
@@ -116,9 +127,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn otp_restores_root_and_uses_an_overlay_without_a_child_window() {
+    fn prompts_restore_root_and_use_an_overlay_without_a_child_window() {
+        for prompt in [Prompt::Otp, Prompt::PasswordRetry] {
+            assert_restores_root(prompt);
+        }
+    }
+
+    fn assert_restores_root(prompt: Prompt) {
         let ctx = egui::Context::default();
-        let mut dialog = Dialog::default();
+        let mut dialog = Dialog::new(prompt);
         for focused in [false, true, true] {
             let mut input = egui::RawInput::default();
             input
@@ -136,7 +153,7 @@ mod tests {
             assert_eq!(
                 output.viewport_output.len(),
                 1,
-                "OTP must share the main native window"
+                "The prompt must share the main native window"
             );
             let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
             if pending {

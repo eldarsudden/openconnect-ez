@@ -34,11 +34,11 @@ Batch mode settings belong to each profile. Default Password prompt is `Password
 
 If the server prints an instruction such as `Enter OTP code` before `Response:`, set OTP message to `Enter OTP code` and OTP prompt to `Response:`. A nonempty OTP message must match the immediately preceding nonempty line. Old messages elsewhere in the log do not qualify. With an empty OTP message only the prompt is matched; use a message when `Response:` is also used for other authentication steps.
 
-The username and group are passed to OpenConnect as normal arguments. Batch mode sends the VPN password once, only at the configured prompt with echo disabled. Unknown prompts, PINs and password changes remain manual. The administrator password is never part of Batch mode.
+The username and group are passed to OpenConnect as normal arguments. Batch mode sends the VPN password at the configured prompt with echo disabled. If OpenConnect prints `Login error.` immediately before asking for the VPN password again, Batch mode retries once automatically. A further rejection opens a dialog for manual entry. Unknown prompts, PINs and password changes remain manual. The administrator password is never part of Batch mode.
 
 An OTP request restores the main window and opens a masked modal input. Send OTP or Enter submits it; Cancel, Escape or closing the main window cancels the connection. Sending OTP alone does not hide the window. Settings → Minimize on successful connect hides it once after confirmed tunnel setup when enabled; showing it manually does not trigger repeated hiding.
 
-Settings → Startup connection selects a saved Batch mode profile. Startup makes one connection attempt after helper authorization and hides the window if a tray is available. OTP restores it; connection failure shows diagnostics. Removing the profile or disabling its Batch mode/password storage disables startup connection when saved.
+Settings → Startup connection selects a saved Batch mode profile. Startup makes one connection attempt after helper authorization and hides the window if a tray is available. An OTP or VPN password retry prompt restores the window. Connection failure shows diagnostics. Removing the profile or disabling its Batch mode/password storage disables startup connection when saved.
 
 ## Connection behavior
 

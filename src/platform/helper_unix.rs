@@ -1137,7 +1137,7 @@ while True: time.sleep(1)
                 batch
                     .advance(&log.screen().contents(), |_| panic!("OTP stays manual"))
                     .unwrap(),
-                crate::batch::Event::OtpRequired
+                crate::batch::Event::ManualPrompt(crate::batch::Prompt::Otp)
             );
             terminal.write_all(b"123456\n").unwrap();
             until(&mut terminal, &mut log, "CONNECTED_FIXTURE");

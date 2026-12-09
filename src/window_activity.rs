@@ -1,10 +1,10 @@
 /// Keep network/IPC polling independent from building the visible interface.
-pub fn should_draw(frame: &eframe::Frame, minimized: bool, otp_pending: bool) -> bool {
-    needs_ui(native_visible(frame), minimized, otp_pending)
+pub fn should_draw(frame: &eframe::Frame, minimized: bool, prompt_pending: bool) -> bool {
+    needs_ui(native_visible(frame), minimized, prompt_pending)
 }
 
-fn needs_ui(visible: Option<bool>, minimized: bool, otp_pending: bool) -> bool {
-    otp_pending || visible.unwrap_or(!minimized)
+fn needs_ui(visible: Option<bool>, minimized: bool, prompt_pending: bool) -> bool {
+    prompt_pending || visible.unwrap_or(!minimized)
 }
 
 #[cfg(target_os = "macos")]
@@ -33,7 +33,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hidden_ui_sleeps_but_otp_always_restores_rendering() {
+    fn hidden_ui_sleeps_until_an_authentication_prompt() {
         assert!(!needs_ui(Some(false), false, false));
         assert!(!needs_ui(None, true, false));
         assert!(needs_ui(Some(true), false, false));

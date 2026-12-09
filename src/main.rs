@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod auth_prompt;
 mod batch;
 mod certificate;
 mod config;
@@ -11,7 +12,6 @@ mod fonts;
 mod helper;
 mod network;
 mod optional_number;
-mod otp;
 mod profile;
 mod session;
 mod session_log;
@@ -240,7 +240,7 @@ struct App {
     startup: startup::Once,
     startup_hidden: bool,
     startup_error: String,
-    otp: Option<otp::Dialog>,
+    auth_prompt: Option<auth_prompt::Dialog>,
     session_name: String,
     started: Option<Instant>,
     terminal: session_log::SessionLog,
@@ -331,7 +331,7 @@ impl App {
         }
         if std::env::args_os().any(|arg| arg == "--check-otp-ui") {
             app.session_name = "UI preview".into();
-            app.otp = Some(otp::Dialog::default());
+            app.auth_prompt = Some(auth_prompt::Dialog::new(batch::Prompt::Otp));
             cc.egui_ctx
                 .send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
@@ -424,7 +424,7 @@ impl App {
             startup,
             startup_hidden: false,
             startup_error: String::new(),
-            otp: None,
+            auth_prompt: None,
             session_name: String::new(),
             started: None,
             terminal: session_log::SessionLog::new(),
@@ -565,7 +565,7 @@ impl App {
     fn disconnect(&mut self) {
         self.minimize_on_connect_pending = false;
         self.startup.cancel();
-        self.otp = None;
+        self.auth_prompt = None;
         self.batch = None;
         if let Some(session) = &mut self.session {
             match session.interrupt() {
@@ -638,7 +638,7 @@ impl App {
             self.session = None;
             self.batch = None;
             self.focus_reply = false;
-            self.otp = None;
+            self.auth_prompt = None;
             self.state = if status.success() || requested_stop {
                 ConnectionState::Disconnected
             } else {
@@ -652,7 +652,10 @@ impl App {
             && self.batch.is_some()
             && matches!(
                 self.message.as_str(),
-                "Enter OTP to continue" | "Batch mode: VPN password sent automatically"
+                "Enter OTP to continue"
+                    | "Login failed. Enter the VPN password to try again."
+                    | "Batch mode: VPN password sent automatically"
+                    | "Batch mode: VPN password retried automatically"
             )
         {
             self.message.clear();
@@ -663,24 +666,41 @@ impl App {
             ConnectionState::Connected | ConnectionState::Failed
         ) {
             self.batch = None;
-            self.otp = None;
+            self.auth_prompt = None;
         }
         if let (Some(batch), Some(session)) = (&mut self.batch, &mut self.session)
             && !session.stopping
         {
-            match batch.advance(&self.terminal.screen().contents(), |password| {
-                session.send_secret_if_hidden(password)
-            }) {
+            let screen = self.terminal.screen().contents();
+            match batch.advance(&screen, |password| session.send_secret_if_hidden(password)) {
                 Ok(batch::Event::PasswordSent) => {
                     self.message = "Batch mode: VPN password sent automatically".into()
                 }
-                Ok(batch::Event::OtpRequired) => {
-                    self.message = "Enter OTP to continue".into();
+                Ok(batch::Event::PasswordRetried) => {
+                    self.message = "Batch mode: VPN password retried automatically".into()
+                }
+                Ok(batch::Event::ManualPrompt(prompt)) => {
+                    self.message = match prompt {
+                        batch::Prompt::Otp => "Enter OTP to continue",
+                        batch::Prompt::PasswordRetry => {
+                            "Login failed. Enter the VPN password to try again."
+                        }
+                    }
+                    .into();
                     self.reply.zeroize();
                     self.secret = true;
-                    self.otp = Some(otp::Dialog::default());
+                    self.auth_prompt = Some(auth_prompt::Dialog::new(prompt));
                 }
-                Ok(batch::Event::None) => {}
+                Ok(batch::Event::None) => {
+                    if self
+                        .auth_prompt
+                        .as_ref()
+                        .is_some_and(|dialog| batch.manual_prompt(&screen) != Some(dialog.prompt))
+                    {
+                        self.auth_prompt = None;
+                        self.message.clear();
+                    }
+                }
                 Err(error) => {
                     self.message = format!("Batch mode: {error:#}");
                     self.batch = None;
@@ -715,42 +735,43 @@ impl App {
         }
     }
 
-    fn show_otp(&mut self, ctx: &egui::Context) {
-        if self.otp.is_some() {
+    fn show_auth_prompt(&mut self, ctx: &egui::Context) {
+        if self.auth_prompt.is_some() {
             self.startup_hidden = false;
         }
-        let Some(dialog) = &mut self.otp else {
+        let Some(dialog) = &mut self.auth_prompt else {
             return;
         };
         match dialog.show(ctx, &self.session_name) {
-            Some(otp::Action::Cancel) => {
+            Some(auth_prompt::Action::Cancel) => {
                 self.disconnect();
                 self.startup_hidden = false;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             }
-            Some(otp::Action::Submit) => {
+            Some(auth_prompt::Action::Submit) => {
                 let screen = self.terminal.screen().contents();
-                if !self
+                if self
                     .batch
                     .as_ref()
-                    .is_some_and(|batch| batch.is_otp_prompt(&screen))
+                    .and_then(|batch| batch.manual_prompt(&screen))
+                    != Some(dialog.prompt)
                 {
-                    dialog.error = "The OTP request is no longer active".into();
+                    dialog.error = "The authentication prompt is no longer active".into();
                     return;
                 }
                 let result = self
                     .session
                     .as_mut()
                     .ok_or_else(|| anyhow::anyhow!("No active VPN session"))
-                    .and_then(|session| session.send(&dialog.code, true));
+                    .and_then(|session| session.send(&dialog.response, true));
                 match result {
                     Ok(()) => {
                         if let Some(batch) = &mut self.batch {
                             batch.manual_response(&screen);
                         }
-                        self.otp = None;
+                        self.auth_prompt = None;
                         self.message.clear();
                     }
                     Err(error) => dialog.error = format!("{error:#}"),
@@ -1640,7 +1661,7 @@ impl eframe::App for App {
         }
         if self.otp_preview_at.is_some_and(|at| Instant::now() >= at) {
             self.otp_preview_at = None;
-            self.otp = Some(otp::Dialog::default());
+            self.auth_prompt = Some(auth_prompt::Dialog::new(batch::Prompt::Otp));
         }
         let actions: Vec<_> = self
             .tray
@@ -1678,7 +1699,7 @@ impl eframe::App for App {
             self.request_quit(ctx);
         }
         if ctx.input(|i| i.viewport().close_requested()) {
-            if self.otp.is_some() && !self.quitting {
+            if self.auth_prompt.is_some() && !self.quitting {
                 self.disconnect();
                 self.startup_hidden = false;
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -1727,9 +1748,9 @@ impl eframe::App for App {
         if !window_activity::should_draw(
             frame,
             ctx.input(|input| input.viewport().minimized.unwrap_or(false)),
-            self.otp.is_some(),
+            self.auth_prompt.is_some(),
         ) {
-            // Session output, helper/tray events, shutdown and OTP above still
+            // Session output, helper/tray events, shutdown and authentication still
             // run while hidden. Let text/layout caches expire without rebuilding
             // every profile row and terminal galley once a second in the tray.
             ctx.request_repaint_after(Duration::from_secs(1));
@@ -1827,7 +1848,7 @@ impl eframe::App for App {
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.strong("Startup connection");
-                    help_hint(ui, "Select a saved profile with Batch mode enabled and its VPN password in the system keyring. After system authorization the app connects once and hides in the menu bar. OTP restores the main window and opens a modal form. This setting applies on the next launch.");
+                    help_hint(ui, "Select a saved profile with Batch mode enabled and its VPN password in the system keyring. After system authorization the app connects once and hides in the menu bar. An OTP or VPN password retry prompt restores the main window. This setting applies on the next launch.");
                 });
                 let previous_auto = self.config.auto_connect.clone();
                 ui.add_enabled_ui(!self.load_failed, |ui| {
@@ -1869,7 +1890,7 @@ impl eframe::App for App {
                 ui.label("Closing the window hides it in the menu bar. Use the menu's Quit action to exit.");
             });
         self.confirm_delete(ctx);
-        self.show_otp(ctx);
+        self.show_auth_prompt(ctx);
         #[cfg(windows)]
         if self.session.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -1877,7 +1898,7 @@ impl eframe::App for App {
         if self.session.is_some()
             || self.helper.client.is_some()
             || self.helper.authorizing()
-            || self.otp.is_some()
+            || self.auth_prompt.is_some()
         {
             // Output wakes the UI separately; only the elapsed-time label needs a
             // periodic update while the VPN is quiet.

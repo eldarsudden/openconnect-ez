@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.10 — 2026-12-09
+
+- Retry the VPN password once in Batch mode when OpenConnect reports a login error and repeats the configured password prompt. Open a manual password dialog if the retry is rejected and the password prompt returns.
+
 ## 0.3.9 — 2026-12-04
 
 - Offer None, Icon, and Background tray color modes. Background uses a white symbol on a rounded status-colored pill.

@@ -96,16 +96,24 @@ impl Settings {
 pub enum Event {
     None,
     PasswordSent,
-    OtpRequired,
+    PasswordRetried,
+    ManualPrompt(Prompt),
 }
 
-/// One primary-password attempt per session. OTP and all unknown prompts remain
-/// interactive. No password is passed in argv, environment, config files or logs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Prompt {
+    Otp,
+    PasswordRetry,
+}
+
+/// One initial password attempt and at most one retry after a matching rejection.
+/// OTP and unknown prompts remain interactive.
 pub struct Login {
     settings: Settings,
     password: Option<Zeroizing<String>>,
-    otp_active: bool,
-    answered_otp_screen: Option<String>,
+    password_sent: bool,
+    active_prompt: Option<Prompt>,
+    answered_prompt_screen: Option<String>,
 }
 
 impl Login {
@@ -132,8 +140,9 @@ impl Login {
         Ok(Self {
             settings,
             password: Some(password),
-            otp_active: false,
-            answered_otp_screen: None,
+            password_sent: false,
+            active_prompt: None,
+            answered_prompt_screen: None,
         })
     }
 
@@ -142,39 +151,64 @@ impl Login {
         screen: &str,
         send_if_hidden: impl FnOnce(&str) -> Result<bool>,
     ) -> Result<Event> {
-        let prompt = current_prompt(screen);
-        if self.is_otp_prompt(screen) {
-            if self.answered_otp_screen.as_deref() == Some(screen) {
-                return Ok(Event::None);
-            }
-            if !self.otp_active {
-                self.otp_active = true;
-                return Ok(Event::OtpRequired);
-            }
+        if self.answered_prompt_screen.as_deref() == Some(screen) {
             return Ok(Event::None);
         }
-        self.otp_active = false;
-        if prompt != normalized(&self.settings.password_prompt) || reserved_password_label(&prompt)
+        self.answered_prompt_screen = None;
+        let prompt = self.manual_prompt(screen);
+        let retry = prompt == Some(Prompt::PasswordRetry);
+        if let Some(password) = &self.password
+            && (retry
+                || (!self.password_sent && prompt.is_none() && self.is_password_prompt(screen)))
         {
-            return Ok(Event::None);
-        }
-        let Some(password) = &self.password else {
-            return Ok(Event::None);
-        };
-        match send_if_hidden(password) {
-            Ok(false) => Ok(Event::None), // Echo may not yet be off: wait, never queue a secret early.
-            Ok(true) => {
-                self.password = None;
-                Ok(Event::PasswordSent)
+            self.active_prompt = None;
+            match send_if_hidden(password) {
+                Ok(false) => return Ok(Event::None), // Wait until terminal echo is off.
+                Ok(true) => {
+                    self.answered_prompt_screen = Some(screen.to_owned());
+                    if retry {
+                        self.password = None;
+                        return Ok(Event::PasswordRetried);
+                    }
+                    self.password_sent = true;
+                    return Ok(Event::PasswordSent);
+                }
+                Err(error) => {
+                    self.password = None;
+                    return Err(error); // Do not retry an uncertain write.
+                }
             }
-            Err(error) => {
-                self.password = None;
-                Err(error)
-            } // Do not retry an uncertain write.
         }
+
+        let changed = self.active_prompt != prompt;
+        self.active_prompt = prompt;
+        Ok(prompt
+            .filter(|_| changed)
+            .map_or(Event::None, Event::ManualPrompt))
     }
 
-    pub fn is_otp_prompt(&self, screen: &str) -> bool {
+    pub fn manual_prompt(&self, screen: &str) -> Option<Prompt> {
+        if self.is_otp_prompt(screen) {
+            return Some(Prompt::Otp);
+        }
+        let previous_line = screen
+            .lines()
+            .rev()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .nth(1);
+        (self.password_sent
+            && previous_line == Some("Login error.")
+            && self.is_password_prompt(screen))
+        .then_some(Prompt::PasswordRetry)
+    }
+
+    fn is_password_prompt(&self, screen: &str) -> bool {
+        let prompt = current_prompt(screen);
+        prompt == normalized(&self.settings.password_prompt) && !reserved_password_label(&prompt)
+    }
+
+    fn is_otp_prompt(&self, screen: &str) -> bool {
         let mut lines = screen
             .lines()
             .rev()
@@ -189,9 +223,12 @@ impl Login {
         message.is_empty() || lines.next().map(normalized).as_deref() == Some(message.as_str())
     }
     pub fn manual_response(&mut self, screen: &str) {
-        if self.is_otp_prompt(screen) {
-            self.answered_otp_screen = Some(screen.to_owned());
-            self.otp_active = false;
+        if let Some(prompt) = self.manual_prompt(screen) {
+            if prompt == Prompt::PasswordRetry {
+                self.password = None;
+            }
+            self.answered_prompt_screen = Some(screen.to_owned());
+            self.active_prompt = None;
             return;
         }
         let prompt = current_prompt(screen);
@@ -219,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_password_only_once_and_only_after_echo_is_off() {
+    fn initial_password_requires_an_exact_prompt_and_echo_off() {
         let mut login = login();
         for prompt in [
             "macOS administrator password:",
@@ -251,11 +288,78 @@ mod tests {
         assert_eq!(
             login
                 .advance("Login failed\nPassword:", |_| panic!(
-                    "Never retry a password automatically"
+                    "Unexpected password retry"
                 ))
                 .unwrap(),
             Event::None
         );
+    }
+
+    #[test]
+    fn login_error_retries_once_then_reopens_the_manual_prompt() {
+        let mut login = login();
+        let mut terminal = crate::session_log::SessionLog::new();
+        terminal.process(b"XML POST enabled\r\nPassword: ");
+        assert_eq!(
+            login
+                .advance(&terminal.screen().contents(), |_| Ok(true))
+                .unwrap(),
+            Event::PasswordSent
+        );
+        for attempt in 0..3 {
+            for chunk in [
+                "\r\nPOST https://vpn.example.com/\r\n",
+                "Login error.\r\nPass",
+            ] {
+                terminal.process(chunk.as_bytes());
+                assert_eq!(
+                    login
+                        .advance(&terminal.screen().contents(), |_| panic!(
+                            "No automatic retry"
+                        ))
+                        .unwrap(),
+                    Event::None
+                );
+            }
+            terminal.process(b"word: ");
+            let screen = terminal.screen().contents();
+            if attempt == 0 {
+                assert_eq!(login.advance(&screen, |_| Ok(false)).unwrap(), Event::None);
+                assert_eq!(
+                    login
+                        .advance(&screen, |password| {
+                            assert_eq!(password, "fixture-password");
+                            Ok(true)
+                        })
+                        .unwrap(),
+                    Event::PasswordRetried
+                );
+                assert_eq!(
+                    login
+                        .advance(&screen, |_| panic!("No duplicate retry"))
+                        .unwrap(),
+                    Event::None
+                );
+                continue;
+            }
+            assert_eq!(
+                login
+                    .advance(&screen, |_| panic!("No automatic retry"))
+                    .unwrap(),
+                Event::ManualPrompt(Prompt::PasswordRetry)
+            );
+            for answer in [false, true] {
+                if answer {
+                    login.manual_response(&screen);
+                }
+                assert_eq!(
+                    login
+                        .advance(&screen, |_| panic!("No duplicate response"))
+                        .unwrap(),
+                    Event::None
+                );
+            }
+        }
     }
 
     #[test]
@@ -299,7 +403,7 @@ mod tests {
             login
                 .advance(&screen, |_| panic!("OTP stays manual"))
                 .unwrap(),
-            Event::OtpRequired
+            Event::ManualPrompt(Prompt::Otp)
         );
         assert_eq!(
             login
@@ -337,7 +441,7 @@ mod tests {
             login
                 .advance(screen, |_| panic!("OTP stays manual"))
                 .unwrap(),
-            Event::OtpRequired
+            Event::ManualPrompt(Prompt::Otp)
         );
         login.manual_response(screen);
         assert_eq!(
@@ -393,7 +497,7 @@ mod tests {
                     Ok(true)
                 })
                 .unwrap()
-                == Event::OtpRequired
+                == Event::ManualPrompt(Prompt::Otp)
             {
                 otp += 1;
             }
@@ -414,7 +518,7 @@ mod tests {
             login
                 .advance("Enter OTP code:", |_| panic!("OTP stays manual"))
                 .unwrap(),
-            Event::OtpRequired
+            Event::ManualPrompt(Prompt::Otp)
         );
         assert_eq!(
             login.advance("VPN login password:", |_| Ok(true)).unwrap(),
@@ -480,7 +584,7 @@ mod tests {
             login
                 .advance(screen, |_| panic!("OTP stays manual"))
                 .unwrap(),
-            Event::OtpRequired
+            Event::ManualPrompt(Prompt::Otp)
         );
         login.manual_response(screen);
         assert_eq!(
@@ -495,7 +599,7 @@ mod tests {
                     "OTP stays manual"
                 ))
                 .unwrap(),
-            Event::OtpRequired
+            Event::ManualPrompt(Prompt::Otp)
         );
     }
 
@@ -542,6 +646,24 @@ mod tests {
                 .advance("Password:", |_| panic!("User already answered"))
                 .unwrap(),
             Event::None
+        );
+
+        let mut login = self::login();
+        login.advance("Password:", |_| Ok(true)).unwrap();
+        assert!(
+            login
+                .advance("Password:\nLogin error.\nPassword:", |_| bail!(
+                    "fixture retry write failure"
+                ))
+                .is_err()
+        );
+        assert_eq!(
+            login
+                .advance("Password:\nLogin error.\nPassword:", |_| panic!(
+                    "No duplicate retry"
+                ))
+                .unwrap(),
+            Event::ManualPrompt(Prompt::PasswordRetry)
         );
     }
 }

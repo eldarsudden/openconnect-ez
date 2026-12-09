@@ -32,7 +32,8 @@ the user in their preferred language. Do not spawn agents unless requested.
   Secret Service or Windows Credential Manager, with no plaintext fallback.
   Bind credentials to UUID/server/username/group/protocol. Do not save system
   administrator passwords or MFA. Require terminal echo off for secret input.
-- Batch mode sends the VPN password once to a matching prompt. OTP stays manual.
+- Batch mode sends the VPN password to a matching prompt and retries it at most
+  once after `Login error.` immediately precedes the same prompt. OTP stays manual.
   When OTP message is configured, require the immediately preceding matching
   nonempty line; Response: alone is insufficient. Leave unknown prompts manual.
 - Always trust certificate is an explicit per-profile opt-in, default false.
