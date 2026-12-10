@@ -251,26 +251,34 @@ mod tests {
             "-u",
             "-c",
             r#"
-import sys, termios
+import json, sys, termios
 t = termios.tcgetattr(0)
 t[3] &= ~termios.ECHO
 termios.tcsetattr(0, termios.TCSANOW, t)
-for prompt, expected in [
-    ('macOS administrator password:', 'fixture-admin'),
-    ('Password:', 'fixture-vpn'),
-    ('Login error.\nPassword:', 'fixture-vpn'),
-    ('Login error.\nPassword:', 'fixture-retry'),
-    ('Response:', '123456'),
-]:
-    print(prompt, end=' ', flush=True)
+def emit(sequence, request):
+    record = json.dumps({'sequence': sequence, 'request': request})
+    print(f'\x1eOC_EZ_pty_fixture:auth:{record}\x1f', end='', flush=True)
+for sequence, (label, context, expected) in enumerate([
+    ('Password:', None, 'fixture-vpn'),
+    ('Password:', 'Login error.', 'fixture-vpn'),
+    ('Password:', 'Login error.', 'fixture-retry'),
+    ('Response:', None, '123456'),
+], 1):
+    if context is not None:
+        print(context, flush=True)
+    print(label, end=' ', flush=True)
+    emit(sequence, {'Secret': {'label': label, 'context': context, 'kind': 'Vpn'}})
     answer = input()
     print('', flush=True)
+    emit(sequence, None)
     if answer != expected:
         sys.exit(1)
 print('AUTH_DONE', flush=True)
 "#,
         ]);
-        let mut session = Session::spawn(command).unwrap();
+        let mut session =
+            Session::spawn_with_decoder(command, Some(Decoder::new("pty_fixture")), None, None)
+                .unwrap();
         let mut terminal = crate::session_log::SessionLog::new();
         let mut batch = crate::batch::Login::new(
             crate::batch::Settings {
@@ -281,7 +289,8 @@ print('AUTH_DONE', flush=True)
         )
         .unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
-        let (mut admin_sent, mut password_sent, mut otp_sent) = (false, 0, false);
+        let (mut password_sent, mut otp_sent) = (0, false);
+        let mut dialog = None;
         let mut retry_sent = false;
         let mut manual_password_sent = false;
         loop {
@@ -289,11 +298,29 @@ print('AUTH_DONE', flush=True)
                 Instant::now() < deadline,
                 "Timed out during fixture authentication"
             );
-            if let Ok(Output::Bytes(bytes)) = session.output.recv_timeout(Duration::from_millis(20))
-            {
-                terminal.process(&bytes);
+            match session.output.recv_timeout(Duration::from_millis(20)) {
+                Ok(Output::Auth {
+                    event,
+                    auto_approve,
+                }) => {
+                    crate::auth_prompt::Dialog::apply(&mut dialog, event, auto_approve);
+                }
+                Ok(Output::Bytes(bytes)) => terminal.process(&bytes),
+                _ => {}
             }
-            let screen = terminal.screen().contents();
+            let log = terminal.screen().contents();
+            assert!(
+                !log.contains("fixture-vpn")
+                    && !log.contains("fixture-retry")
+                    && !log.contains("123456"),
+                "Secrets must not be echoed"
+            );
+            if log.contains("AUTH_DONE") {
+                break;
+            }
+            let Some(screen) = dialog.as_ref().and_then(|dialog| dialog.batch_screen()) else {
+                continue;
+            };
             match batch
                 .advance(&screen, |password| session.send_secret_if_hidden(password))
                 .unwrap()
@@ -321,25 +348,8 @@ print('AUTH_DONE', flush=True)
                 }
                 crate::batch::Event::None => {}
             }
-            if screen.trim_end().ends_with("macOS administrator password:") && !admin_sent {
-                assert_eq!(password_sent, 0);
-                assert!(!otp_sent);
-                session.send("fixture-admin", true).unwrap();
-                batch.manual_response(&screen);
-                admin_sent = true;
-            }
-            assert!(
-                !screen.contains("fixture-admin")
-                    && !screen.contains("fixture-vpn")
-                    && !screen.contains("fixture-retry")
-                    && !screen.contains("123456"),
-                "Secrets must not be echoed"
-            );
-            if screen.contains("AUTH_DONE") {
-                break;
-            }
         }
-        assert!(admin_sent && otp_sent);
+        assert!(otp_sent);
         assert_eq!(password_sent, 1);
         loop {
             if let Some(status) = session.poll_exit().unwrap() {
