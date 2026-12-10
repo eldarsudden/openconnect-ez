@@ -45,8 +45,12 @@ static void on_signal(int signal_number)
     int previous_errno = errno;
     cancelled = 1;
     const char command = OC_CMD_CANCEL;
-    if (command_fd >= 0)
-        (void)write(command_fd, &command, 1);
+    if (command_fd >= 0) {
+        ssize_t written;
+        do {
+            written = write(command_fd, &command, 1);
+        } while (written < 0 && errno == EINTR);
+    }
     errno = previous_errno;
 }
 
