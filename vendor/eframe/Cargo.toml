@@ -187,7 +187,7 @@ features = [
 default-features = false
 
 [target.'cfg(any(target_os = "macos"))'.dependencies.objc2-foundation]
-version = "0.2.2"
+version = "0.3.2"
 features = [
     "std",
     "block2",
