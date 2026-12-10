@@ -90,6 +90,23 @@ impl Settings {
         }
         Ok(())
     }
+    pub(crate) fn is_password_prompt(&self, screen: &str) -> bool {
+        let prompt = current_prompt(screen);
+        prompt == normalized(&self.password_prompt) && !reserved_password_label(&prompt)
+    }
+
+    pub(crate) fn is_otp_prompt(&self, screen: &str) -> bool {
+        let mut lines = screen
+            .lines()
+            .rev()
+            .map(str::trim)
+            .filter(|line| !line.is_empty());
+        if lines.next().map(normalized).as_deref() != Some(normalized(&self.otp_prompt).as_str()) {
+            return false;
+        }
+        let message = normalized(&self.otp_message);
+        message.is_empty() || lines.next().map(normalized).as_deref() == Some(message.as_str())
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -159,7 +176,9 @@ impl Login {
         let retry = prompt == Some(Prompt::PasswordRetry);
         if let Some(password) = &self.password
             && (retry
-                || (!self.password_sent && prompt.is_none() && self.is_password_prompt(screen)))
+                || (!self.password_sent
+                    && prompt.is_none()
+                    && self.settings.is_password_prompt(screen)))
         {
             self.active_prompt = None;
             match send_if_hidden(password) {
@@ -188,7 +207,7 @@ impl Login {
     }
 
     pub fn manual_prompt(&self, screen: &str) -> Option<Prompt> {
-        if self.is_otp_prompt(screen) {
+        if self.settings.is_otp_prompt(screen) {
             return Some(Prompt::Otp);
         }
         let previous_line = screen
@@ -199,29 +218,10 @@ impl Login {
             .nth(1);
         (self.password_sent
             && previous_line == Some("Login error.")
-            && self.is_password_prompt(screen))
+            && self.settings.is_password_prompt(screen))
         .then_some(Prompt::PasswordRetry)
     }
 
-    fn is_password_prompt(&self, screen: &str) -> bool {
-        let prompt = current_prompt(screen);
-        prompt == normalized(&self.settings.password_prompt) && !reserved_password_label(&prompt)
-    }
-
-    fn is_otp_prompt(&self, screen: &str) -> bool {
-        let mut lines = screen
-            .lines()
-            .rev()
-            .map(str::trim)
-            .filter(|line| !line.is_empty());
-        if lines.next().map(normalized).as_deref()
-            != Some(normalized(&self.settings.otp_prompt).as_str())
-        {
-            return false;
-        }
-        let message = normalized(&self.settings.otp_message);
-        message.is_empty() || lines.next().map(normalized).as_deref() == Some(message.as_str())
-    }
     pub fn manual_response(&mut self, screen: &str) {
         if let Some(prompt) = self.manual_prompt(screen) {
             if prompt == Prompt::PasswordRetry {
@@ -427,7 +427,7 @@ mod tests {
             "Введите OTP-код\nResponse:\nВведите новый пароль\nResponse:",
             "Введите OTP-код\nResponse:\nResponse:",
         ] {
-            assert!(!login.is_otp_prompt(screen));
+            assert!(!login.settings.is_otp_prompt(screen));
             assert_eq!(
                 login
                     .advance(screen, |_| panic!("No automatic response"))
@@ -436,7 +436,7 @@ mod tests {
             );
         }
         let screen = "  вВеДиТе otp-КоД  \n\n Response: ";
-        assert!(login.is_otp_prompt(screen));
+        assert!(login.settings.is_otp_prompt(screen));
         assert_eq!(
             login
                 .advance(screen, |_| panic!("OTP stays manual"))
@@ -450,7 +450,11 @@ mod tests {
                 .unwrap(),
             Event::None
         );
-        assert!(!login.is_otp_prompt(&format!("{screen}\nResponse:")));
+        assert!(
+            !login
+                .settings
+                .is_otp_prompt(&format!("{screen}\nResponse:"))
+        );
         let mut next = Login::new(settings.clone(), Zeroizing::new("fixture".into())).unwrap();
         assert_eq!(
             next.advance("Response:", |_| panic!("No context in a new session"))
@@ -470,7 +474,7 @@ mod tests {
             serde_json::from_str(r#"{"enabled":true,"otp_prompt":"Response:"}"#).unwrap();
         assert!(legacy.otp_message.is_empty());
         let legacy = Login::new(legacy, Zeroizing::new("fixture".into())).unwrap();
-        assert!(legacy.is_otp_prompt("Response:"));
+        assert!(legacy.settings.is_otp_prompt("Response:"));
         for message in ["line one\nline two".to_owned(), "x".repeat(101)] {
             assert!(
                 Settings {

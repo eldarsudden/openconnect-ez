@@ -20,6 +20,12 @@ pub fn version() -> String {
     lock.openconnect.version
 }
 
+const WORKER: &str = if cfg!(windows) {
+    "openconnect-ez-library-worker.exe"
+} else {
+    "openconnect-ez-library-worker"
+};
+
 pub struct Engine {
     pub binary: PathBuf,
     script: PathBuf,
@@ -46,28 +52,24 @@ impl Engine {
         #[cfg(not(target_os = "macos"))]
         {
             let directory = exe.parent().context("Missing application directory")?;
-            let binary = directory.join(if cfg!(windows) {
-                "engine/bin/openconnect.exe"
-            } else {
-                "engine/bin/openconnect"
-            });
-            if binary.is_file() {
-                return Self::from_paths(binary, directory.join("engine/share"));
+            let runtime = directory.join("engine");
+            if runtime.join("bin").join(WORKER).is_file() {
+                return Self::from_runtime(&runtime);
             }
         }
-        // cargo run uses the same pinned runtime built by scripts/build_engine.py.
         #[cfg(debug_assertions)]
         {
-            let arch = if cfg!(target_arch = "aarch64") {
-                "arm64"
-            } else {
-                "x86_64"
+            let platform = match std::env::consts::OS {
+                "macos" if cfg!(target_arch = "aarch64") => "arm64".into(),
+                "linux" => format!("linux-{}", std::env::consts::ARCH),
+                "windows" => "windows-x86_64".into(),
+                _ => std::env::consts::ARCH.into(),
             };
             let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("target/engine")
-                .join(arch)
+                .join(platform)
                 .join("runtime");
-            Self::from_paths(runtime.join("bin/openconnect"), runtime.join("share"))
+            Self::from_paths(exe.with_file_name(WORKER), runtime.join("share"))
         }
         #[cfg(not(debug_assertions))]
         bail!(
@@ -78,12 +80,17 @@ impl Engine {
     #[cfg(any(target_os = "macos", all(test, unix)))]
     pub(crate) fn from_contents(contents: &Path) -> Result<Self> {
         Self::from_paths(
-            contents.join("Helpers/openconnect"),
+            contents.join("Helpers").join(WORKER),
             contents.join("Resources/OpenConnect"),
         )
     }
 
-    pub(crate) fn from_paths(binary: PathBuf, share: PathBuf) -> Result<Self> {
+    #[cfg(not(target_os = "macos"))]
+    pub(crate) fn from_runtime(runtime: &Path) -> Result<Self> {
+        Self::from_paths(runtime.join("bin").join(WORKER), runtime.join("share"))
+    }
+
+    fn from_paths(binary: PathBuf, share: PathBuf) -> Result<Self> {
         let engine = Self {
             binary,
             script: share.join(if cfg!(windows) {
@@ -125,13 +132,13 @@ impl Engine {
         Ok(engine)
     }
 
-    pub fn prepare_args(&self, mut args: Vec<String>, token: &str) -> Result<Vec<String>> {
+    pub fn worker_args(&self, mut args: Vec<String>, token: &str) -> Result<Vec<String>> {
         let position = args
             .iter()
             .position(|arg| arg == "--")
             .context("Missing VPN server argument")?;
-        // OpenConnect's --script value is a shell command, unlike the other argv
-        // values. Quote this trusted resource path for spaces and apostrophes.
+        // On Unix libopenconnect passes the network script to a shell. Quote
+        // each argument independently, including the trusted resource paths.
         #[cfg(unix)]
         let script = self
             .script
@@ -149,16 +156,15 @@ impl Engine {
                 shell_quote(script),
                 shell_quote(token)
             ),
-            "--no-system-trust".into(),
+            format!("--session-token={token}"),
         ];
         #[cfg(windows)]
         let mut bundled = {
             // OpenConnect invokes CScript itself and quotes the entire path.
             // Per-session data is passed via the helper's private environment.
-            let _ = token;
             vec![
                 format!("--script={}", self.status_script.display()),
-                "--no-system-trust".into(),
+                format!("--session-token={token}"),
             ]
         };
         if !args[..position]
@@ -190,7 +196,7 @@ mod tests {
     fn incomplete_or_wrong_release_bundle_is_rejected() {
         let dir = std::env::temp_dir().join(format!("oc-ez-engine-test-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
-        let binary = dir.join("openconnect");
+        let binary = dir.join(WORKER);
         assert!(Engine::from_paths(binary.clone(), dir.clone()).is_err());
         for path in [
             &binary,
@@ -233,7 +239,7 @@ mod tests {
             ca_bundle: share.join("ca-bundle.pem"),
         };
         let args = engine
-            .prepare_args(
+            .worker_args(
                 vec![
                     "--protocol=anyconnect".into(),
                     "--".into(),
@@ -260,19 +266,19 @@ mod tests {
                 engine.script.display()
             )
         );
-        assert!(args.contains(&"--no-system-trust".into()));
+        assert!(args.contains(&"--session-token=nonce".into()));
     }
 
     #[test]
     fn explicit_ca_is_preserved_instead_of_the_bundled_default() {
         let engine = Engine {
-            binary: "/bin/openconnect".into(),
+            binary: "/bin/openconnect-ez-library-worker".into(),
             script: "/app/vpnc-script".into(),
             status_script: "/app/vpnc-status.sh".into(),
             ca_bundle: "/app/ca.pem".into(),
         };
         let args = engine
-            .prepare_args(
+            .worker_args(
                 vec![
                     "--cafile=/work/private CA.pem".into(),
                     "--".into(),

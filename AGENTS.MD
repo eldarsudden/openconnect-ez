@@ -18,8 +18,9 @@ the user in their preferred language. Do not spawn agents unless requested.
   Preserve UID/PID/signature/ACL checks, session nonces, bounded IPC frames and
   the protected runtime snapshot. No arbitrary command RPC, permanent service,
   setuid or sudoers changes.
-- Launch processes with argv, without shell interpolation. On Unix OpenConnect
-  interprets --script as a shell command: POSIX-quote every script argument,
+- Launch the session worker with argv, without shell interpolation. Use the
+  bundled libopenconnect for every protocol. On Unix libopenconnect interprets
+  the network script as a shell command: POSIX-quote every script argument,
   including paths containing spaces and apostrophes.
 - Disconnect using SIGINT/Ctrl+C and wait for network cleanup. Closing the window
   hides it in the tray; Quit waits for shutdown. No unconditional SIGKILL.

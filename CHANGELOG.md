@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## 0.4.4 — 2026-12-10
+
+- Run all seven supported VPN protocols through bundled libopenconnect 9.21. Installers include the session worker, the CA bundle, the upstream network script, and corresponding sources.
+- Open dedicated dialogs for VPN sign-in fields, group choices, and certificate decisions. Session output displays the log. Batch mode offers one matching password retry and keeps OTP manual.
+- Organize Settings into Appearance, Connection, System authorization, and About & updates. The window is draggable, Close stays visible while settings scroll, and About & updates shows the bundled libopenconnect version.
+- Order the connection header actions as Delete profile, Save profile, and Connect or Disconnect.
+- Publish packages for Apple Silicon and Intel macOS and Linux x86_64. Windows remains experimental.
+
+## 0.4.3 — 2026-12-10
+
+- Organize Settings into Appearance, Connection, System authorization, and About & updates. Align controls with the rest of the app and keep Close visible while settings scroll.
+
+## 0.4.2 — 2026-12-10
+
+- Show VPN sign-in fields, group options and server certificate decisions in dedicated dialogs. Session output displays the log.
+- Offer the profile VPN password from the matching password dialog and keep OTP and other secondary fields manual.
+
+## 0.4.1 — 2026-12-10
+
+- Run all supported VPN protocols through the bundled libopenconnect 9.21. Installers no longer include the OpenConnect command-line executable.
+- Use library authentication callbacks for password, OTP and certificate prompts across VPN protocols.
+
+## 0.4.0 — 2026-12-09
+
+- Run Cisco AnyConnect sessions through the bundled libopenconnect 9.21 in a Rust process launched by the temporary system helper. Other VPN protocols continue to use the bundled OpenConnect command-line client.
+- Read AnyConnect authentication requests from library callbacks. Batch mode retries the VPN password once after a matching login rejection, then offers manual entry. OTP remains manual.
+- Include the session process and its source and build instructions in installers. The release workflow publishes macOS and Linux packages. Windows builds remain experimental.
+
 ## 0.3.10 — 2026-12-09
 
 - Retry the VPN password once in Batch mode when OpenConnect reports a login error and repeats the configured password prompt. Open a manual password dialog if the retry is rejected and the password prompt returns.

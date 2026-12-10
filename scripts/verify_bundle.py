@@ -10,8 +10,9 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import zipfile
 
-from build_engine import check_runtime, sha256
+from build_engine import sha256
 
 
 def require(condition, message):
@@ -27,13 +28,20 @@ def verify(app):
     require(info["CFBundleVersion"].isdigit(), "The bundle build number must be numeric")
     for name in ["LICENSE-MIT", "LICENSE-APACHE", "PATCHES.md"]:
         require((contents / "Resources/eframe" / name).is_file(), "Missing eframe notice: " + name)
-    binary = contents / "Helpers/openconnect"
+    require(not (contents / "Helpers/openconnect").exists(), "Unexpected OpenConnect CLI in bundle")
+    worker = contents / "Helpers/openconnect-ez-library-worker"
     resources = contents / "Resources/OpenConnect"
     manifest = json.loads((resources / "manifest.json").read_text())
     sources = resources / "sources"
+    worker_sources = sources / "OpenConnect-EZ-source.zip"
+    checksum = worker_sources.with_suffix(".zip.sha256").read_text().split()[0]
+    require(sha256(worker_sources) == checksum, "Worker source archive checksum mismatch")
+    with zipfile.ZipFile(worker_sources) as archive:
+        for path in ["src/library_worker/bridge.c", "src/library_worker/main.rs", "scripts/build_library_worker.py"]:
+            require("openconnect-ez/" + path in archive.namelist(), "Missing worker source: " + path)
     lock = json.loads((sources / "engine.lock.json").read_text())
     require(manifest["openconnect"] == lock["openconnect"]["version"], "Release version mismatch")
-    require(sha256(binary) == manifest["binary_sha256"], "Bundled engine checksum mismatch")
+    require(sha256(worker) == manifest["worker_sha256"], "Bundled worker checksum mismatch")
     for item in lock.values():
         if isinstance(item, dict):
             require(sha256(sources / item["file"]) == item["sha256"], f"Source checksum mismatch: {item['file']}")
@@ -48,23 +56,26 @@ def verify(app):
     certificates.load_verify_locations(cafile=str(resources / "ca-bundle.pem"))
     require(certificates.cert_store_stats()["x509_ca"] > 50, "CA bundle is incomplete")
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", app], check=True)
-    check_runtime(binary, manifest["openconnect"])
-    gui = contents / "MacOS/openconnect-ez"
     env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C"}
+    worker_version = subprocess.check_output([worker, "--version"], env=env, text=True).strip()
+    require(worker_version == "libopenconnect v" + manifest["openconnect"], "Library version mismatch")
+    gui = contents / "MacOS/openconnect-ez"
     lookup = subprocess.check_output([gui, "--check-engine"], env=env, text=True)
     require(f"Bundled OpenConnect {manifest['openconnect']}" in lookup, "GUI failed to locate its bundled engine")
-    require(str(binary) in lookup, "GUI selected an engine outside its own bundle")
+    require(str(worker) in lookup, "GUI selected an engine outside its own bundle")
     transport = subprocess.check_output([gui, "--check-helper"], env=env, text=True)
     require("Platform helper self-check passed without elevation" in transport, "Helper IPC check failed")
     denied = subprocess.run([gui, "--privileged-helper"], env=env, capture_output=True)
     require(denied.returncode != 0, "Helper accepted an unauthorized invocation")
     # GUI must also use only system libraries; the helper's TLS is static.
-    deps = subprocess.check_output(["/usr/bin/otool", "-L", contents / "MacOS/openconnect-ez"], text=True)
-    for line in deps.splitlines()[1:]:
-        require(line.strip().startswith(("/usr/lib/", "/System/Library/")), f"Non-system GUI dependency: {line}")
+    for executable in [gui, worker]:
+        deps = subprocess.check_output(["/usr/bin/otool", "-L", executable], text=True)
+        for line in deps.splitlines()[1:]:
+            require(line.strip().startswith(("/usr/lib/", "/System/Library/")), f"Non-system dependency: {line}")
     gui_archs = subprocess.check_output(["/usr/bin/lipo", "-archs", contents / "MacOS/openconnect-ez"], text=True).split()
-    helper_archs = subprocess.check_output(["/usr/bin/lipo", "-archs", binary], text=True).split()
-    require(manifest["architecture"] in gui_archs and manifest["architecture"] in helper_archs, "GUI and engine architectures differ")
+    worker_archs = subprocess.check_output(["/usr/bin/lipo", "-archs", worker], text=True).split()
+    require(all(manifest["architecture"] in archs for archs in [gui_archs, worker_archs]),
+            "GUI and engine architectures differ")
 
 
 def main():
@@ -76,8 +87,8 @@ def main():
         # Change cwd too: success must not depend on the repository or Homebrew.
         os.chdir("/")
         verify(relocated)
-        helper = relocated / "Contents/Helpers/openconnect"
-        backup = helper.with_name("openconnect.disabled")
+        helper = relocated / "Contents/Helpers/openconnect-ez-library-worker"
+        backup = helper.with_suffix(".disabled")
         helper.rename(backup)
         try:
             result = subprocess.run([relocated / "Contents/MacOS/openconnect-ez", "--check-engine"],

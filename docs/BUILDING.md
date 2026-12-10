@@ -23,9 +23,11 @@ With all sources and Cargo dependencies cached:
 CARGO_NET_OFFLINE=true sh scripts/bundle.sh --offline
 ```
 
-The macOS GUI uses Metal through wgpu; Linux and Windows retain OpenGL. `--check-memory-ui` runs a 25-second isolated GUI probe with default in-memory profiles, no helper, no profile/credential writes and no VPN: visible, minimized, restored, hidden and shown, then automatic exit. `--check-memory-cycles` repeats the hide/restore sequence for 65 seconds to check retained allocations. Combine either probe with `--check-otp-ui-delayed` to request an OTP overlay 17 seconds into the probe, while the window is hidden. `--check-graphics-ui` uses the same isolated defaults without automatic window commands or exit; combine it with `--check-otp-ui-delayed` for manual hide/reopen/OTP checks. `--check-profiles-ui` opens an isolated 80-profile fixture for sidebar scrolling checks. The vendored eframe 0.33.3 lifecycle patch and licenses are documented in `vendor/eframe/PATCHES.md`; run `cargo test --locked -p eframe --no-default-features --features wgpu,default_fonts,accesskit --lib wgpu_suspension` to check texture restoration logic. `--check-updates` explicitly checks public GitHub release metadata without opening the GUI.
+The macOS GUI uses Metal through wgpu; Linux and Windows retain OpenGL. `--check-memory-ui` runs a 25-second isolated GUI probe with default in-memory profiles, no helper, no profile/credential writes and no VPN: visible, minimized, restored, hidden and shown, then automatic exit. `--check-memory-cycles` repeats the hide/restore sequence for 65 seconds to check retained allocations. Combine either probe with `--check-otp-ui-delayed` to request an OTP overlay 17 seconds into the probe, while the window is hidden. `--check-graphics-ui` uses the same isolated defaults without automatic window commands or exit; combine it with `--check-otp-ui-delayed` for manual hide/reopen/OTP checks. `--check-profiles-ui` opens an isolated 80-profile fixture for sidebar scrolling checks. `--check-settings-ui` opens Settings with an isolated configuration and disables system authorization and update requests. The vendored eframe 0.33.3 lifecycle patch and licenses are documented in `vendor/eframe/PATCHES.md`; run `cargo test --locked -p eframe --no-default-features --features wgpu,default_fonts,accesskit --lib wgpu_suspension` to check texture restoration logic. `--check-updates` explicitly checks public GitHub release metadata without opening the GUI.
 
 The application needs the signed complete bundle for elevated VPN use. `cargo run` is useful for interface development, but is not a replacement for a signed installation.
+
+Every VPN session runs a Rust worker statically linked to the pinned, unmodified `libopenconnect`. The authorized helper starts it from the verified runtime. The worker forwards authentication requests through the session's nonce-framed terminal channel. Libopenconnect configures and cleans up the tunnel with the bundled network script.
 
 ### Linux and Windows x86_64
 
@@ -74,6 +76,8 @@ python3 scripts/prepare_publication.py --check
 Use `cargo test --locked` for Linux tests. The macOS runner signs test executables before checking helper identity, including on Intel.
 
 Tests use fixture processes and environment inspection without changing host routes or DNS. PTY tests use `/usr/bin/python3`; they do not invoke sudo or start a real VPN. Cyrillic fixtures intentionally verify UTF-8 and font handling. `--check-engine` and `--check-helper` are headless packaging checks; `--check-authorization` is a separate manual diagnostic that requests real OS authorization. `--check-keychain` uses a disposable credential and may prompt for access. UI previews should use an isolated configuration/home.
+
+On Unix, pass the path to the packaged worker to `scripts/test_library_worker.py` to check the library frontend with a loopback TLS gateway. The fixture checks AnyConnect password, retry, OTP, group selection, username entry, both certificate decisions and cancellation. It also checks GlobalProtect password authentication. It ends before tunnel setup.
 
 The GUI version comes from Cargo.toml and is shown in Settings and `--version`. macOS packaging copies it into CFBundleShortVersionString and checks the match; CFBundleVersion is incremented separately. See [CHANGELOG.md](../CHANGELOG.md).
 

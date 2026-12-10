@@ -86,20 +86,6 @@ def unpack(archive, dest):
         source.extractall(dest)
 
 
-def check_runtime(binary, version):
-    # No DYLD or Homebrew environment: this must run on a clean machine.
-    env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C"}
-    output = subprocess.check_output([binary, "--version"], env=env, text=True, stderr=subprocess.STDOUT)
-    if f"v{version}" not in output:
-        raise RuntimeError(f"Unexpected OpenConnect version: {output}")
-    linked = subprocess.check_output(["/usr/bin/otool", "-L", binary], text=True)
-    for line in linked.splitlines()[1:]:
-        dep = line.strip().split(" (", 1)[0]
-        if not dep.startswith(("/usr/lib/", "/System/Library/")):
-            raise RuntimeError(f"Non-system runtime dependency: {dep}")
-    print(output.strip(), flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Use only SHA-256 checked cached downloads")
@@ -115,12 +101,11 @@ def main():
     runtime = build / "runtime"
     fingerprint = hashlib.sha256(LOCK.read_bytes() + Path(__file__).read_bytes() + arch.encode()).hexdigest()
     stamp = build / "build.sha256"
-    binary = runtime / "bin/openconnect"
-    if binary.exists() and stamp.exists() and stamp.read_text() == fingerprint:
+    library = build / "src" / f"openconnect-{lock['openconnect']['version']}" / ".libs/libopenconnect.a"
+    if library.is_file() and (runtime / "share/manifest.json").is_file() and stamp.exists() and stamp.read_text() == fingerprint:
         shutil.copy2(ROOT / "packaging/vpnc-status.sh", runtime / "share/vpnc-status.sh")
         (runtime / "share/vpnc-status.sh").chmod(0o755)
         shutil.copy2(ROOT / "packaging/vpnc-status.sh", runtime / "share/sources/vpnc-status.sh")
-        check_runtime(binary, lock["openconnect"]["version"])
         print(f"Engine up to date: {runtime}")
         return
     build.mkdir(parents=True, exist_ok=True)
@@ -174,16 +159,13 @@ def main():
     if (oc / "Makefile").exists():
         run(["/usr/bin/make", "clean"], oc, env, log)
     run([str(oc / "configure"), *flags], oc, env, log)
-    run(["/usr/bin/make", f"-j{jobs}", "openconnect"], oc, env, log)
+    run(["/usr/bin/make", f"-j{jobs}", "libopenconnect.la"], oc, env, log)
     if runtime.exists():
         shutil.rmtree(runtime)
-    (runtime / "bin").mkdir(parents=True)
     share = runtime / "share"
     (share / "licenses").mkdir(parents=True)
     shutil.copy2(ROOT / "packaging/vpnc-status.sh", share / "vpnc-status.sh")
     (share / "vpnc-status.sh").chmod(0o755)
-    shutil.copy2(oc / "openconnect", binary)
-    binary.chmod(0o755)
     for key, name in [("vpnc_script", "vpnc-script"), ("ca_bundle", "ca-bundle.pem")]:
         shutil.copy2(artifacts[key], share / name)
     (share / "vpnc-script").chmod(0o755)
@@ -212,10 +194,9 @@ def main():
         "ca_bundle": lock["ca_bundle"]["version"], "architecture": arch,
         "minimum_macos": DEPLOYMENT_TARGET,
         "configure": [flag.replace(str(sources), "<sources>") for flag in flags],
-        "binary_sha256": sha256(binary), "source_lock_sha256": sha256(LOCK),
+        "source_lock_sha256": sha256(LOCK),
     }
     (share / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    check_runtime(binary, lock["openconnect"]["version"])
     stamp.write_text(fingerprint)
     print(f"Built bundled engine: {runtime}")
 

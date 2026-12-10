@@ -251,7 +251,7 @@ impl Start {
             self.token.len() == 32 && self.token.bytes().all(|c| c.is_ascii_hexdigit()),
             "Invalid session token"
         );
-        let mut args = engine.prepare_args(self.profile.args()?, &self.token)?;
+        let mut args = engine.worker_args(self.profile.args()?, &self.token)?;
         let script = args
             .iter_mut()
             .find(|arg| arg.starts_with("--script="))
@@ -282,6 +282,7 @@ impl Start {
                 },
             ),
             ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"),
+            ("OPENSSL_CONF", "/dev/null"),
         ] {
             command.env(key, value);
         }
@@ -702,10 +703,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let engine = {
         let directory = exe.parent().context("Missing installation directory")?;
         verify_installed_runtime(directory)?;
-        crate::engine::Engine::from_paths(
-            directory.join("engine/bin/openconnect"),
-            directory.join("engine/share"),
-        )?
+        crate::engine::Engine::from_runtime(&directory.join("engine"))?
     };
     write_json(&mut stream, &"ready")?;
     stream.set_read_timeout(None)?;
@@ -995,7 +993,7 @@ mod tests {
         fs::create_dir_all(&share).unwrap();
         fs::create_dir_all(contents.join("Helpers")).unwrap();
         for path in [
-            contents.join("Helpers/openconnect"),
+            contents.join("Helpers/openconnect-ez-library-worker"),
             share.join("vpnc-script"),
             share.join("vpnc-status.sh"),
         ] {

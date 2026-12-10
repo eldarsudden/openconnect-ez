@@ -23,6 +23,7 @@ Section "OpenConnect EZ" SEC_MAIN
   SetRegView 64
   SetOutPath "$INSTDIR"
   File /r "${APP_DIR}/*"
+  Delete "$INSTDIR\engine\bin\openconnect.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\OpenConnect EZ.lnk" "$INSTDIR\openconnect-ez.exe"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenConnectEZ" "DisplayName" "OpenConnect EZ"

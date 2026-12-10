@@ -1,9 +1,18 @@
 [package]
 name = "openconnect-ez"
-version = "0.3.10"
+version = "0.4.4"
 edition = "2024"
 license = "GPL-2.0-only"
 description = "A Rust desktop interface for the unchanged OpenConnect VPN client"
+default-run = "openconnect-ez"
+
+[features]
+library-worker = []
+
+[[bin]]
+name = "openconnect-ez-library-worker"
+path = "src/library_worker/main.rs"
+required-features = ["library-worker"]
 
 [dependencies]
 anyhow = "1"

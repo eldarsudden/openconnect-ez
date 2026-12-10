@@ -1,7 +1,4 @@
-use crate::{
-    certificate::Approver,
-    connection::{ConnectionState, Decoded, Decoder},
-};
+use crate::{connection::Decoder, session::Output};
 use anyhow::{Result, bail};
 use std::{
     fs::File,
@@ -11,18 +8,12 @@ use std::{
     },
 };
 pub const ADMINISTRATOR_PROMPT: &str = "macOS administrator password: ";
-pub enum Output {
-    Bytes(Vec<u8>),
-    Error(String),
-    State(ConnectionState),
-    CertificatePrompt,
-}
 pub struct Session {
     pipe: Arc<Mutex<File>>,
     sender: Sender<Output>,
     pub output: Receiver<Output>,
     decoder: Decoder,
-    approver: Option<Approver>,
+    trust_host: Option<String>,
     pub stopping: bool,
 }
 impl Session {
@@ -40,7 +31,7 @@ impl Session {
             sender,
             output,
             decoder: Decoder::new(&token),
-            approver: trust_host.map(Approver::new),
+            trust_host,
             stopping: false,
         })
     }
@@ -71,18 +62,8 @@ impl Session {
             }
         };
         for event in self.decoder.push(&response.output) {
-            let event = match event {
-                Decoded::Text(bytes) => Output::Bytes(bytes),
-                Decoded::State(state) => Output::State(state),
-            };
+            let event = Output::from_decoded(event, self.trust_host.as_deref());
             let _ = self.sender.send(event);
-        }
-        if self
-            .approver
-            .as_mut()
-            .is_some_and(|a| a.push(&response.output))
-        {
-            let _ = self.sender.send(Output::CertificatePrompt);
         }
         Ok(response.exit.map(portable_pty::ExitStatus::with_exit_code))
     }

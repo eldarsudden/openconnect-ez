@@ -95,6 +95,7 @@ jobs:
           path: target/engine/downloads
           key: engine-macos-${{ matrix.arch }}-${{ hashFiles('packaging/engine.lock.json') }}
       - run: sh scripts/bundle.sh
+      - run: python3 scripts/test_library_worker.py "dist/OpenConnect EZ.app/Contents/Helpers/openconnect-ez-library-worker"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OpenConnect-EZ-macOS-${{ matrix.arch }}
@@ -134,7 +135,9 @@ jobs:
           sudo apt-get install -y ./dist/*.deb
           /opt/openconnect-ez/openconnect-ez --check-engine
           /opt/openconnect-ez/openconnect-ez --check-helper
-          /opt/openconnect-ez/engine/bin/openconnect --version
+          test ! -e /opt/openconnect-ez/engine/bin/openconnect
+          /opt/openconnect-ez/engine/bin/openconnect-ez-library-worker --version
+          python3 scripts/test_library_worker.py /opt/openconnect-ez/engine/bin/openconnect-ez-library-worker
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OpenConnect-EZ-linux-x86_64
@@ -184,6 +187,7 @@ jobs:
           name: windows-runtime-for-verification
           path: |
             target/x86_64-pc-windows-gnu/release/openconnect-ez.exe
+            target/x86_64-pc-windows-gnu/release/openconnect-ez-library-worker.exe
             target/engine/windows-x86_64/runtime/
           if-no-files-found: error
           retention-days: 7
@@ -204,12 +208,14 @@ jobs:
           New-Item -ItemType Directory -Force $app | Out-Null
           Copy-Item package/x86_64-pc-windows-gnu/release/openconnect-ez.exe $app
           Copy-Item -Recurse package/engine/windows-x86_64/runtime "$app/engine"
+          Copy-Item package/x86_64-pc-windows-gnu/release/openconnect-ez-library-worker.exe "$app/engine/bin"
           & "$app/openconnect-ez.exe" --check-engine
           if ($LASTEXITCODE -ne 0) { throw 'Engine lookup failed' }
           & "$app/openconnect-ez.exe" --check-helper
           if ($LASTEXITCODE -ne 0) { throw 'Helper check failed' }
-          & "$app/engine/bin/openconnect.exe" --version
-          if ($LASTEXITCODE -ne 0) { throw 'OpenConnect runtime failed' }
+          if (Test-Path "$app/engine/bin/openconnect.exe") { throw 'Unexpected OpenConnect CLI' }
+          & "$app/engine/bin/openconnect-ez-library-worker.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'libopenconnect worker failed' }
           $signature = Get-AuthenticodeSignature "$app/engine/bin/wintun.dll"
           if ($signature.Status -ne 'Valid') { throw 'Wintun driver signature is not valid' }
 

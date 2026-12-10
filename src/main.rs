@@ -1,8 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod auth_event;
 mod auth_prompt;
 mod batch;
-mod certificate;
 mod config;
 mod connection;
 mod credentials;
@@ -15,12 +15,15 @@ mod optional_number;
 mod profile;
 mod session;
 mod session_log;
+mod settings_window;
 mod startup;
 mod tray;
 mod updates;
 mod window_activity;
 
-use config::{Config, Theme, TrayColorMode};
+use config::Config;
+#[cfg(test)]
+use config::Theme;
 use connection::ConnectionState;
 use eframe::egui::{self, Color32, RichText};
 use session::{Output, Session};
@@ -227,8 +230,6 @@ struct App {
     save_icon: egui::TextureHandle,
     add_icon: egui::TextureHandle,
     settings_icon: egui::TextureHandle,
-    send_icon: egui::TextureHandle,
-    vpn_password_icon: egui::TextureHandle,
     clear_icon: egui::TextureHandle,
     load_failed: bool,
     dirty: bool,
@@ -236,16 +237,13 @@ struct App {
     session: Option<Session>,
     helper: helper::Manager,
     batch: Option<batch::Login>,
-    focus_reply: bool,
     startup: startup::Once,
     startup_hidden: bool,
-    startup_error: String,
+    settings_error: String,
     auth_prompt: Option<auth_prompt::Dialog>,
     session_name: String,
     started: Option<Instant>,
     terminal: session_log::SessionLog,
-    reply: String,
-    secret: bool,
     settings: bool,
     quitting: bool,
     tray: Option<tray::Tray>,
@@ -275,7 +273,13 @@ impl App {
                 || arg == "--check-graphics-ui"
                 || arg == "--check-profiles-ui"
         });
-        let (config, mut message, load_failed) = match if memory_probe {
+        let settings_preview = std::env::args_os().any(|arg| arg == "--check-settings-ui");
+        let delayed_otp = std::env::args_os().any(|arg| arg == "--check-otp-ui-delayed");
+        let preview = delayed_otp
+            || settings_preview
+            || memory_probe
+            || std::env::args_os().any(|arg| arg == "--check-ui" || arg == "--check-otp-ui");
+        let (config, mut message, load_failed) = match if preview {
             Ok(Config::default())
         } else {
             Config::load()
@@ -292,7 +296,8 @@ impl App {
             }
         };
         let mut app = Self::from_config(&cc.egui_ctx, config, load_failed, message, tray);
-        app.isolated_preview = memory_probe;
+        app.isolated_preview = preview;
+        app.settings = settings_preview;
         if std::env::args_os().any(|arg| arg == "--check-profiles-ui") {
             app.config.profiles = (1..=80)
                 .map(|number| profile::Profile {
@@ -308,10 +313,6 @@ impl App {
         if std::env::args_os().any(|arg| arg == "--check-ui") {
             app.terminal.process("Проверка UTF-8: кириллица отображается корректно.\r\nИмя пользователя: тестовый_пользователь\r\nГруппа аутентификации: сотрудники\r\n".as_bytes());
         }
-        let delayed_otp = std::env::args_os().any(|arg| arg == "--check-otp-ui-delayed");
-        let preview = delayed_otp
-            || memory_probe
-            || std::env::args_os().any(|arg| arg == "--check-ui" || arg == "--check-otp-ui");
         if preview {
             app.startup.cancel();
             if memory_probe
@@ -331,7 +332,7 @@ impl App {
         }
         if std::env::args_os().any(|arg| arg == "--check-otp-ui") {
             app.session_name = "UI preview".into();
-            app.auth_prompt = Some(auth_prompt::Dialog::new(batch::Prompt::Otp));
+            app.auth_prompt = Some(auth_prompt::Dialog::preview_otp());
             cc.egui_ctx
                 .send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
@@ -399,16 +400,6 @@ impl App {
                 "settings",
                 include_bytes!("../assets/settings.png"),
             ),
-            send_icon: load_action_icon(
-                ctx,
-                "send-response",
-                include_bytes!("../assets/send-response.png"),
-            ),
-            vpn_password_icon: load_action_icon(
-                ctx,
-                "use-vpn-password",
-                include_bytes!("../assets/use-vpn-password.png"),
-            ),
             clear_icon: load_action_icon(
                 ctx,
                 "clear-output",
@@ -420,16 +411,13 @@ impl App {
             session: None,
             helper: helper::Manager::default(),
             batch: None,
-            focus_reply: false,
             startup,
             startup_hidden: false,
-            startup_error: String::new(),
+            settings_error: String::new(),
             auth_prompt: None,
             session_name: String::new(),
             started: None,
             terminal: session_log::SessionLog::new(),
-            reply: String::new(),
-            secret: true,
             settings: false,
             quitting: false,
             tray,
@@ -538,8 +526,6 @@ impl App {
         ) {
             Ok(session) => {
                 self.terminal = session_log::SessionLog::new();
-                self.reply.zeroize();
-                self.secret = true;
                 self.session = Some(session);
                 self.minimize_on_connect_pending = true;
                 if batch.is_some()
@@ -548,7 +534,6 @@ impl App {
                     profile.password.zeroize();
                 }
                 self.batch = batch;
-                self.focus_reply = false;
                 self.state = ConnectionState::Connecting;
                 self.session_name = name;
                 self.started = Some(Instant::now());
@@ -565,19 +550,26 @@ impl App {
     fn disconnect(&mut self) {
         self.minimize_on_connect_pending = false;
         self.startup.cancel();
-        self.auth_prompt = None;
-        self.batch = None;
         if let Some(session) = &mut self.session {
             match session.interrupt() {
                 Ok(()) => {
+                    self.auth_prompt = None;
+                    self.batch = None;
                     self.state = ConnectionState::Stopping;
                     self.message =
-                        "Waiting for OpenConnect to exit and restore network settings…".into()
+                        "Waiting for OpenConnect to exit and restore network settings…".into();
                 }
-                Err(error) => self.message = format!("Cannot interrupt session: {error:#}"),
+                Err(error) => {
+                    self.message = format!("Cannot interrupt session: {error:#}");
+                    if let Some(dialog) = &mut self.auth_prompt {
+                        dialog.error = self.message.clone();
+                    }
+                }
             }
+        } else {
+            self.auth_prompt = None;
+            self.batch = None;
         }
-        self.reply.zeroize();
     }
 
     fn poll(&mut self) {
@@ -587,7 +579,6 @@ impl App {
         }
         let mut exited = None;
         if let Some(session) = &mut self.session {
-            let mut approve_certificate = false;
             for output in session.output.try_iter().take(128) {
                 match output {
                     Output::Bytes(bytes) => self.terminal.process(&bytes),
@@ -605,18 +596,13 @@ impl App {
                             self.state = state;
                         }
                     }
-                    Output::CertificatePrompt => approve_certificate = true,
-                }
-            }
-            if approve_certificate && !session.stopping {
-                match session.send("yes", false) {
-                    Ok(()) => {
-                        self.message =
-                            "Server certificate accepted by this profile's Always trust setting"
-                                .into()
-                    }
-                    Err(error) => {
-                        self.message = format!("Cannot confirm server certificate: {error:#}")
+                    Output::Auth {
+                        event,
+                        auto_approve,
+                    } => {
+                        if !session.stopping {
+                            auth_prompt::Dialog::apply(&mut self.auth_prompt, event, auto_approve);
+                        }
                     }
                 }
             }
@@ -637,14 +623,12 @@ impl App {
             let requested_stop = self.session.as_ref().is_some_and(|s| s.stopping);
             self.session = None;
             self.batch = None;
-            self.focus_reply = false;
             self.auth_prompt = None;
             self.state = if status.success() || requested_stop {
                 ConnectionState::Disconnected
             } else {
                 ConnectionState::Failed
             };
-            self.reply.zeroize();
             self.started = None;
             self.message = format!("OpenConnect exited: {status}");
         }
@@ -659,52 +643,59 @@ impl App {
             )
         {
             self.message.clear();
-            self.focus_reply = false;
         }
         if matches!(
             self.state,
             ConnectionState::Connected | ConnectionState::Failed
         ) {
             self.batch = None;
-            self.auth_prompt = None;
         }
-        if let (Some(batch), Some(session)) = (&mut self.batch, &mut self.session)
-            && !session.stopping
-        {
-            let screen = self.terminal.screen().contents();
-            match batch.advance(&screen, |password| session.send_secret_if_hidden(password)) {
-                Ok(batch::Event::PasswordSent) => {
-                    self.message = "Batch mode: VPN password sent automatically".into()
-                }
-                Ok(batch::Event::PasswordRetried) => {
-                    self.message = "Batch mode: VPN password retried automatically".into()
-                }
-                Ok(batch::Event::ManualPrompt(prompt)) => {
-                    self.message = match prompt {
-                        batch::Prompt::Otp => "Enter OTP to continue",
-                        batch::Prompt::PasswordRetry => {
-                            "Login failed. Enter the VPN password to try again."
-                        }
-                    }
-                    .into();
-                    self.reply.zeroize();
-                    self.secret = true;
-                    self.auth_prompt = Some(auth_prompt::Dialog::new(prompt));
-                }
-                Ok(batch::Event::None) => {
-                    if self
-                        .auth_prompt
-                        .as_ref()
-                        .is_some_and(|dialog| batch.manual_prompt(&screen) != Some(dialog.prompt))
-                    {
-                        self.auth_prompt = None;
-                        self.message.clear();
-                    }
+        self.poll_authentication();
+    }
+
+    fn poll_authentication(&mut self) {
+        let (Some(dialog), Some(session)) = (&mut self.auth_prompt, &mut self.session) else {
+            return;
+        };
+        if session.stopping {
+            return;
+        }
+        if std::mem::take(&mut dialog.auto_approve) {
+            match session.send("yes", true) {
+                Ok(()) => {
+                    self.auth_prompt = None;
+                    self.message =
+                        "Server certificate accepted by this profile's Always trust setting".into();
                 }
                 Err(error) => {
-                    self.message = format!("Batch mode: {error:#}");
-                    self.batch = None;
+                    dialog.error = format!("Cannot confirm server certificate: {error:#}")
                 }
+            }
+            return;
+        }
+        let (Some(batch), Some(screen)) = (&mut self.batch, dialog.batch_screen()) else {
+            return;
+        };
+        match batch.advance(&screen, |password| session.send_secret_if_hidden(password)) {
+            Ok(batch::Event::PasswordSent) => {
+                self.message = "Batch mode: VPN password sent automatically".into();
+                self.auth_prompt = None;
+            }
+            Ok(batch::Event::PasswordRetried) => {
+                self.message = "Batch mode: VPN password retried automatically".into();
+                self.auth_prompt = None;
+            }
+            Ok(batch::Event::ManualPrompt(batch::Prompt::Otp)) => {
+                self.message = "Enter OTP to continue".into();
+            }
+            Ok(batch::Event::ManualPrompt(batch::Prompt::PasswordRetry)) => {
+                self.message = "Login failed. Enter the VPN password to try again.".into();
+            }
+            Ok(batch::Event::None) => {}
+            Err(error) => {
+                self.message = format!("Batch mode: {error:#}");
+                dialog.error = self.message.clone();
+                self.batch = None;
             }
         }
     }
@@ -736,48 +727,80 @@ impl App {
     }
 
     fn show_auth_prompt(&mut self, ctx: &egui::Context) {
-        if self.auth_prompt.is_some() {
-            self.startup_hidden = false;
-        }
+        use auth_prompt::Action;
         let Some(dialog) = &mut self.auth_prompt else {
             return;
         };
-        match dialog.show(ctx, &self.session_name) {
-            Some(auth_prompt::Action::Cancel) => {
-                self.disconnect();
-                self.startup_hidden = false;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        self.startup_hidden = false;
+        let profile = self.config.profiles.get_mut(self.selected);
+        let default_settings = batch::Settings::default();
+        let settings = profile
+            .as_ref()
+            .map_or(&default_settings, |p| &p.batch_mode);
+        let screen = dialog.batch_screen();
+        let manual_prompt = self
+            .batch
+            .as_ref()
+            .zip(screen.as_deref())
+            .and_then(|(batch, screen)| batch.manual_prompt(screen));
+        let password_action = profile.as_ref().and_then(|profile| {
+            let screen = screen.as_deref()?;
+            if self.session.is_none()
+                || settings.enabled
+                || !settings.is_password_prompt(screen)
+                || settings.is_otp_prompt(screen)
+            {
+                return None;
             }
-            Some(auth_prompt::Action::Submit) => {
-                let screen = self.terminal.screen().contents();
-                if self
-                    .batch
-                    .as_ref()
-                    .and_then(|batch| batch.manual_prompt(&screen))
-                    != Some(dialog.prompt)
-                {
-                    dialog.error = "The authentication prompt is no longer active".into();
-                    return;
-                }
-                let result = self
-                    .session
-                    .as_mut()
-                    .ok_or_else(|| anyhow::anyhow!("No active VPN session"))
-                    .and_then(|session| session.send(&dialog.response, true));
-                match result {
-                    Ok(()) => {
-                        if let Some(batch) = &mut self.batch {
-                            batch.manual_response(&screen);
-                        }
-                        self.auth_prompt = None;
-                        self.message.clear();
-                    }
-                    Err(error) => dialog.error = format!("{error:#}"),
-                }
+            if !profile.password.is_empty() {
+                Some("Use VPN password")
+            } else if profile.remember_password {
+                Some("Use saved VPN password")
+            } else {
+                None
             }
-            None => {}
+        });
+        let Some(action) = dialog.show(
+            ctx,
+            &self.session_name,
+            settings,
+            manual_prompt,
+            password_action,
+        ) else {
+            return;
+        };
+        if action == Action::Cancel || self.session.is_none() {
+            self.disconnect();
+            return;
+        }
+        let session = self.session.as_mut().expect("active VPN session");
+        let result = if action == Action::UsePassword {
+            let profile = profile.expect("profile for the password action");
+            let password = if profile.password.is_empty() {
+                credentials::load(profile)
+            } else {
+                Ok(zeroize::Zeroizing::new(profile.password.to_string()))
+            };
+            password.and_then(|password| {
+                session.send(&password, true)?;
+                profile.password.zeroize();
+                Ok(())
+            })
+        } else {
+            let Some(reply) = dialog.reply(action) else {
+                return;
+            };
+            session.send(&reply, true)
+        };
+        match result {
+            Ok(()) => {
+                if let Some((batch, screen)) = self.batch.as_mut().zip(screen.as_deref()) {
+                    batch.manual_response(screen);
+                }
+                self.auth_prompt = None;
+                self.message.clear();
+            }
+            Err(error) => dialog.error = format!("{error:#}"),
         }
     }
 
@@ -982,31 +1005,12 @@ impl App {
         }
     }
 
-    // Called in a right-to-left header: deletion stays at the outer right.
+    // Called in a right-to-left header: Connect/Disconnect stays at the outer right.
     fn profile_actions(&mut self, ui: &mut egui::Ui) {
         let editable =
             self.session.is_none() && !self.load_failed && !self.config.profiles.is_empty();
         ui.spacing_mut().button_padding = egui::vec2(6.0, 4.0);
         ui.spacing_mut().item_spacing.x = 6.0;
-        if ui
-            .add_enabled(editable, action_button("Delete profile", &self.delete_icon))
-            .clicked()
-        {
-            self.pending_delete = self
-                .config
-                .profiles
-                .get(self.selected)
-                .map(|p| p.id.clone());
-        }
-        if ui
-            .add_enabled(
-                editable && self.dirty,
-                action_button("Save profile", &self.save_icon),
-            )
-            .clicked()
-        {
-            self.save_profiles();
-        }
         if self.session.is_some() {
             let stopping = self.session.as_ref().is_some_and(|s| s.stopping);
             let hint = if stopping {
@@ -1029,6 +1033,25 @@ impl App {
             .clicked()
         {
             self.connect(ui.ctx());
+        }
+        if ui
+            .add_enabled(
+                editable && self.dirty,
+                action_button("Save profile", &self.save_icon),
+            )
+            .clicked()
+        {
+            self.save_profiles();
+        }
+        if ui
+            .add_enabled(editable, action_button("Delete profile", &self.delete_icon))
+            .clicked()
+        {
+            self.pending_delete = self
+                .config
+                .profiles
+                .get(self.selected)
+                .map(|p| p.id.clone());
         }
     }
 
@@ -1435,7 +1458,6 @@ impl App {
     fn terminal(&mut self, ui: &mut egui::Ui) -> egui::Rect {
         ui.horizontal(|ui| {
             ui.strong("Session output");
-            help_hint(ui, "Read the prompt, then send a response below. Certificate decisions are handled by OpenConnect.");
             if self.session.is_none()
                 && compact_button(ui, icon_button(&self.clear_icon), "Clear session output").clicked()
             {
@@ -1454,19 +1476,11 @@ impl App {
                     .on_disabled_hover_text("Disconnect before changing this profile's debug output.");
             }
         });
-        let batch_enabled = self
-            .config
-            .profiles
-            .get(self.selected)
-            .is_some_and(|p| p.batch_mode.enabled);
-        let row_height = ui.spacing().interact_size.y.max(
-            ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y,
-        );
-        let controls_height = row_height + ui.spacing().item_spacing.y;
-        let height = (ui.available_height() - controls_height - 24.0 - 8.0).max(30.0);
+        const LOG_INSET: i8 = SECTION_TOP_INSET;
+        let height = (ui.available_height() - 2.0 * f32::from(LOG_INSET)).max(0.0);
         egui::Frame::new()
             .fill(Color32::from_rgb(22, 28, 38))
-            .inner_margin(12.0)
+            .inner_margin(LOG_INSET)
             .corner_radius(8.0)
             .show(ui, |ui| {
                 let viewport_width = ui.available_width();
@@ -1497,126 +1511,9 @@ impl App {
                         // while selecting and copying terminal output.
                         ui.add_space(12.0);
                     });
-            });
-        let can_reply = self.session.as_ref().is_some_and(|s| !s.stopping);
-        let controls = ui.add_enabled_ui(can_reply, |ui| {
-            let saved = self
-                .config
-                .profiles
-                .get(self.selected)
-                .is_some_and(|p| p.remember_password || !p.password.is_empty());
-            let (password_label, password_hint) = if self
-                .config
-                .profiles
-                .get(self.selected)
-                .is_some_and(|p| p.remember_password)
-            {
-                (
-                    "Send saved VPN password",
-                    "Send this profile’s VPN password from the credential store. The terminal must have echo turned off.",
-                )
-            } else {
-                (
-                    "Use VPN password",
-                    "Send the VPN password entered in Connection settings. The terminal must have echo turned off.",
-                )
-            };
-            let spacing = ui.spacing();
-            let button_font = egui::TextStyle::Button.resolve(ui.style());
-            let text_width = |text, font| {
-                ui.fonts_mut(|fonts| {
-                    fonts.layout_no_wrap(text, font, Color32::WHITE).size().x
-                })
-            };
-            let button_width = |text: &str| {
-                text_width(text.into(), button_font.clone())
-                    + ACTION_ICON_SIZE + spacing.icon_spacing + 2.0 * spacing.button_padding.x
-            };
-            let secret_width = text_width("Secret".into(), egui::TextStyle::Body.resolve(ui.style()))
-                + spacing.icon_width + spacing.icon_spacing;
-            let controls_width = secret_width + HELP_ICON_SIZE + button_width("Send")
-                + 3.0 * spacing.item_spacing.x
-                + if batch_enabled {
-                    0.0
-                } else {
-                    button_width(password_label) + spacing.item_spacing.x
-                };
-            let reply_width = (ui.available_width() - controls_width).max(24.0);
-            ui.horizontal(|ui| {
-                let response = ui.add_sized(
-                    [reply_width, BUTTON_HEIGHT],
-                    singleline(&mut self.reply)
-                        .password(self.secret)
-                        .hint_text("Response to current prompt")
-                        .desired_width(f32::INFINITY),
-                );
-                if self.focus_reply {
-                    response.request_focus();
-                    response.scroll_to_me(Some(egui::Align::Center));
-                    self.focus_reply = false;
-                }
-                ui.checkbox(&mut self.secret, "Secret");
-                help_hint(ui, "Secret input is masked and requires terminal echo to be off. Uncheck for group choices or yes/no.");
-            if !batch_enabled
-                && ui
-                    .add_enabled(saved, action_button(password_label, &self.vpn_password_icon))
-                    .on_hover_text(password_hint)
-                    .on_disabled_hover_text(password_hint)
-                    .clicked()
-            {
-                let current_prompt = self.terminal.screen().contents();
-                let current_prompt = current_prompt
-                    .trim_end()
-                    .lines()
-                    .last()
-                    .unwrap_or("")
-                    .to_lowercase();
-                if current_prompt.contains("administrator") || current_prompt.contains("sudo") {
-                    self.message =
-                        "The saved VPN password cannot be used for the macOS administrator prompt."
-                            .into();
-                } else if let Some(profile) = self.config.profiles.get(self.selected) {
-                    let password = if profile.password.is_empty() {
-                        credentials::load(profile)
-                    } else {
-                        Ok(zeroize::Zeroizing::new(profile.password.to_string()))
-                    };
-                    let result = password.and_then(|password| {
-                        self.session
-                            .as_mut()
-                            .expect("active session")
-                            .send(&password, true)
-                    });
-                    self.message = match result {
-                        Ok(()) => {
-                            if let Some(profile) = self.config.profiles.get_mut(self.selected) {
-                                profile.password.zeroize();
-                            }
-                            "VPN password sent".into()
-                        }
-                        Err(error) => format!("{error:#}"),
-                    };
-                }
-            }
-                let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (ui.add(action_button("Send", &self.send_icon)).clicked() || enter)
-                    && let Some(session) = &mut self.session
-                {
-                    match session.send(&self.reply, self.secret) {
-                        Ok(()) => {
-                            if let Some(batch) = &mut self.batch {
-                                batch.manual_response(&self.terminal.screen().contents());
-                            }
-                            self.reply.zeroize();
-                            self.message.clear();
-                            response.request_focus();
-                        }
-                        Err(error) => self.message = format!("{error:#}"),
-                    }
-                }
-            });
-        });
-        controls.response.rect
+            })
+            .response
+            .rect
     }
 }
 
@@ -1661,7 +1558,7 @@ impl eframe::App for App {
         }
         if self.otp_preview_at.is_some_and(|at| Instant::now() >= at) {
             self.otp_preview_at = None;
-            self.auth_prompt = Some(auth_prompt::Dialog::new(batch::Prompt::Otp));
+            self.auth_prompt = Some(auth_prompt::Dialog::preview_otp());
         }
         let actions: Vec<_> = self
             .tray
@@ -1758,137 +1655,7 @@ impl eframe::App for App {
         }
         self.profiles(ctx);
         self.right_panel(ctx);
-        egui::Window::new("Settings")
-            .open(&mut self.settings)
-            .resizable(false)
-            .vscroll(true)
-            .show(ctx, |ui| {
-                ui.strong(concat!("OpenConnect EZ ", env!("CARGO_PKG_VERSION")));
-                ui.hyperlink_to("GitHub", updates::PROJECT);
-                ui.horizontal(|ui| {
-                    if ui.add_enabled(!matches!(self.updates.status, updates::Status::Checking), egui::Button::new("Check for updates")).clicked() {
-                        self.updates.start(ctx);
-                    }
-                    ui.hyperlink_to("Releases", updates::RELEASES);
-                });
-                match &self.updates.status {
-                    updates::Status::Idle => { ui.weak("Check for a newer stable release on GitHub."); }
-                    updates::Status::Checking => { ui.label("Checking for updates…"); }
-                    updates::Status::Current => { ui.label("No newer stable release is available."); }
-                    updates::Status::Error => { ui.label("Could not check for updates. Try again or open Releases."); }
-                    updates::Status::Available(update) => {
-                        ui.strong(format!("OpenConnect EZ {} is available", update.version));
-                        ui.horizontal_wrapped(|ui| {
-                            if let Some(url) = &update.dmg_url { ui.hyperlink_to("Download DMG", url); }
-                            if let Some(url) = &update.checksum_url { ui.hyperlink_to("SHA-256", url); }
-                            ui.hyperlink_to("View release", &update.release_url);
-                        });
-                        if !update.notes.is_empty() {
-                            ui.collapsing("Release notes", |ui| {
-                                egui::ScrollArea::vertical().max_height(140.0).show(ui, |ui| { ui.label(&update.notes); });
-                            });
-                        }
-                        ui.weak("Quit OpenConnect EZ and wait for VPN cleanup before replacing the app from the DMG.");
-                    }
-                }
-                ui.add_space(8.0);
-                ui.label("Appearance");
-                let previous = self.config.theme;
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.config.theme, Theme::System, "System");
-                    ui.selectable_value(&mut self.config.theme, Theme::Light, "Light");
-                    ui.selectable_value(&mut self.config.theme, Theme::Dark, "Dark");
-                });
-                if previous != self.config.theme {
-                    ctx.set_theme(self.config.theme.preference());
-                    if !self.isolated_preview && !self.load_failed && let Err(error) = Config::save_theme(self.config.theme) { self.message = format!("Cannot save appearance: {error:#}"); }
-                }
-                let previous_tray_mode = self.config.tray_color_mode;
-                ui.add_enabled_ui(!self.load_failed, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Color-code the tray icon");
-                        egui::ComboBox::from_id_salt("tray_color_mode")
-                            .selected_text(self.config.tray_color_mode.label())
-                            .show_ui(ui, |ui| {
-                                for mode in [
-                                    TrayColorMode::None,
-                                    TrayColorMode::Icon,
-                                    TrayColorMode::Background,
-                                ] {
-                                    ui.selectable_value(
-                                        &mut self.config.tray_color_mode,
-                                        mode,
-                                        mode.label(),
-                                    );
-                                }
-                            });
-                    });
-                });
-                if previous_tray_mode != self.config.tray_color_mode {
-                    if !self.isolated_preview
-                        && let Err(error) = Config::save_tray_color_mode(self.config.tray_color_mode)
-                    {
-                        self.config.tray_color_mode = previous_tray_mode;
-                        self.message = format!("Cannot save tray appearance: {error:#}");
-                    }
-                    ctx.request_repaint();
-                }
-                ui.separator();
-                let previous_minimize = self.config.minimize_on_connect;
-                ui.add_enabled_ui(!self.load_failed, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.checkbox(&mut self.config.minimize_on_connect, "Minimize on successful connect");
-                        help_hint(ui, "Hide the main window in the menu bar once the VPN tunnel is connected. Applies to manual and startup connections, including after OTP. Does not hide on an error or merely after sending a response.");
-                    });
-                });
-                if !self.isolated_preview && previous_minimize != self.config.minimize_on_connect && let Err(error) = Config::save_minimize_on_connect(self.config.minimize_on_connect) {
-                    self.config.minimize_on_connect = previous_minimize;
-                    self.message = format!("Cannot save window behavior: {error:#}");
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.strong("Startup connection");
-                    help_hint(ui, "Select a saved profile with Batch mode enabled and its VPN password in the system keyring. After system authorization the app connects once and hides in the menu bar. An OTP or VPN password retry prompt restores the main window. This setting applies on the next launch.");
-                });
-                let previous_auto = self.config.auto_connect.clone();
-                ui.add_enabled_ui(!self.load_failed, |ui| {
-                    let selected_name = self.config.profiles.iter().find(|p| Some(&p.id) == self.config.auto_connect.profile_id.as_ref() && p.batch_mode.enabled).map(|p| p.name.chars().take(50).collect::<String>()).unwrap_or_else(|| "Select a Batch mode profile".into());
-                    egui::ComboBox::from_id_salt("startup_profile").width(280.0).selected_text(selected_name).show_ui(ui, |ui| {
-                        for profile in self.config.profiles.iter().filter(|p| p.batch_mode.enabled) {
-                            ui.selectable_value(&mut self.config.auto_connect.profile_id, Some(profile.id.clone()), &profile.name);
-                        }
-                    });
-                    let eligible = self.config.profiles.iter().any(|p| Some(&p.id) == self.config.auto_connect.profile_id.as_ref() && p.batch_mode.enabled);
-                    ui.add_enabled(eligible, egui::Checkbox::new(&mut self.config.auto_connect.enabled, "Connect automatically on startup"));
-                });
-                if previous_auto != self.config.auto_connect {
-                    self.startup.cancel();
-                    self.startup_error.clear();
-                    if !self.isolated_preview && let Err(error) = Config::save_auto_connect(&self.config.auto_connect) {
-                        self.config.auto_connect = previous_auto;
-                        self.startup_error = format!("Cannot save startup connection: {error:#}");
-                        self.message = self.startup_error.clone();
-                    }
-                }
-                if !self.startup_error.is_empty() { ui.colored_label(Color32::from_rgb(196,72,48), &self.startup_error); }
-                ui.separator();
-                ui.strong(format!("Bundled OpenConnect {}", engine::version()));
-                ui.label(
-                    "OpenConnect, TLS libraries, CA certificates and vpnc-script are included.",
-                );
-                ui.label("No separate VPN engine installation is required.");
-                if let Err(error) = engine::Engine::locate() {
-                    ui.colored_label(Color32::from_rgb(158, 72, 30), format!("{error:#}"));
-                }
-                if let Ok(path) = config::config_path() { ui.label(format!("Profiles: {}", path.display())); }
-                ui.label("Passwords and session output are never written to profiles.");
-                ui.separator();
-                ui.label(if self.helper.client.is_some() { "System authorization: ready for this app session" } else if self.helper.authorizing() { "Waiting for system authorization…" } else { "System authorization: unavailable" });
-                if let Some(error) = &self.helper.error { ui.colored_label(Color32::from_rgb(158, 72, 30), error); }
-                if ui.add_enabled(!self.isolated_preview && self.helper.client.is_none() && !self.helper.authorizing(), egui::Button::new("Authorize for this app session")).clicked() { self.helper.begin(ctx); }
-                ui.weak("One system confirmation starts a temporary helper. It exits when you quit; no service is installed.");
-                ui.label("Closing the window hides it in the menu bar. Use the menu's Quit action to exit.");
-            });
+        self.show_settings(ctx);
         self.confirm_delete(ctx);
         self.show_auth_prompt(ctx);
         #[cfg(windows)]
@@ -1920,12 +1687,6 @@ impl App {
         if self.session.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-    }
-}
-
-impl Drop for App {
-    fn drop(&mut self) {
-        self.reply.zeroize();
     }
 }
 
@@ -2348,7 +2109,6 @@ mod layout_tests {
                 None,
             );
             app.started = Some(Instant::now() - Duration::from_secs(90_061));
-            app.reply = "long interactive reply ".repeat(200);
             app.terminal
                 .process(format!("{}\r\n", "Ж".repeat(120)).repeat(50).as_bytes());
             // Keep the same egui state while widening and narrowing the window.
@@ -2374,14 +2134,14 @@ mod layout_tests {
                             "{width}x{height}, sidebar {sidebar}: panel {:?}",
                             panel.response.rect
                         );
-                        let (body, terminal, controls, status) = panel.inner;
+                        let (body, terminal, log, status) = panel.inner;
                         assert!(
                             body.inner_rect.top() - status.bottom()
                                 >= f32::from(SECTION_TOP_INSET) - 0.5,
                             "Status and Connection settings must have the section inset between them"
                         );
                         assert!(viewport.expand(1.0).contains_rect(terminal));
-                        assert!(terminal.expand(1.0).contains_rect(controls), "Reply controls must remain inside the pinned output panel: {controls:?} vs {terminal:?}");
+                        assert!(terminal.expand(1.0).contains_rect(log), "Session log must remain inside the pinned output panel: {log:?} vs {terminal:?}");
                         assert!((terminal.bottom() - panel.response.rect.bottom() + 8.0).abs() <= 2.0, "Output must remain anchored to the bottom");
                         assert!(body.inner_rect.bottom() <= terminal.top() - 11.0, "Settings must leave a gap above the pinned output");
                         assert!(body.inner.bottom() <= terminal.top() - 11.0, "Settings painting must stay clipped above the pinned output, including scroll clip margins");

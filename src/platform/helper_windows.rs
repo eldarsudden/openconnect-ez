@@ -477,7 +477,7 @@ impl Active {
         );
         let status = directory.join(format!("{token}.status"));
         let assignments = profile.network.assignments()?;
-        let args = engine.prepare_args(profile.args()?, token)?;
+        let args = engine.worker_args(profile.args()?, token)?;
         let (mut rh, mut wh) = (std::ptr::null_mut(), std::ptr::null_mut());
         let attributes = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -512,6 +512,7 @@ impl Active {
             .env("SystemRoot", &system)
             .env("WINDIR", &system)
             .env("ComSpec", system.join("System32/cmd.exe"))
+            .env("OPENSSL_CONF", "NUL")
             .env("PATH", PathBuf::from(&system).join("System32"))
             .env("TEMP", directory)
             .env("TMP", directory)
@@ -796,10 +797,7 @@ pub fn run(args: &[String]) -> Result<()> {
         source.parent().context("Missing installation directory")?,
     )?;
     copy_tree(&source, &directory.0.join("engine"))?;
-    let engine = crate::engine::Engine::from_paths(
-        directory.0.join("engine/bin/openconnect.exe"),
-        directory.0.join("engine/share"),
-    )?;
+    let engine = crate::engine::Engine::from_runtime(&directory.0.join("engine"))?;
     ensure!(
         unsafe { AllocConsole() } != 0,
         "Cannot allocate OpenConnect console"

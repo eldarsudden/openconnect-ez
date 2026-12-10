@@ -1,5 +1,5 @@
-use crate::certificate::Approver;
-use crate::connection::{ConnectionState, Decoded, Decoder};
+use crate::connection::{Decoded, Decoder};
+use crate::session::Output;
 use anyhow::{Context, Result, bail};
 #[cfg(test)]
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -13,13 +13,6 @@ use std::{
 };
 
 pub const ADMINISTRATOR_PROMPT: &str = "macOS administrator password: ";
-
-pub enum Output {
-    Bytes(Vec<u8>),
-    Error(String),
-    State(ConnectionState),
-    CertificatePrompt,
-}
 
 pub struct Session {
     // Keep the terminal alive until the process exits, including while disconnecting.
@@ -75,7 +68,7 @@ impl Session {
             Box::new(writer),
             Process::Remote(child),
             Some(Decoder::new(&token)),
-            trust_host.map(Approver::new),
+            trust_host,
             Some(ctx.clone()),
         ))
     }
@@ -89,7 +82,7 @@ impl Session {
     fn spawn_with_decoder(
         command: CommandBuilder,
         decoder: Option<Decoder>,
-        approver: Option<Approver>,
+        trust_host: Option<String>,
         repaint: Option<eframe::egui::Context>,
     ) -> Result<Self> {
         let pair = native_pty_system().openpty(PtySize {
@@ -111,7 +104,7 @@ impl Session {
             writer,
             Process::Local(child),
             decoder,
-            approver,
+            trust_host,
             repaint,
         ))
     }
@@ -122,7 +115,7 @@ impl Session {
         writer: Box<dyn Write + Send>,
         child: Process,
         mut decoder: Option<Decoder>,
-        mut approver: Option<Approver>,
+        trust_host: Option<String>,
         repaint: Option<eframe::egui::Context>,
     ) -> Self {
         let (sender, output) = mpsc::sync_channel(64);
@@ -138,10 +131,7 @@ impl Session {
                             vec![Decoded::Text(buffer[..n].to_vec())]
                         };
                         for event in events {
-                            let event = match event {
-                                Decoded::Text(bytes) => Output::Bytes(bytes),
-                                Decoded::State(state) => Output::State(state),
-                            };
+                            let event = Output::from_decoded(event, trust_host.as_deref());
                             if sender.send(event).is_err() {
                                 return;
                             }
@@ -149,11 +139,6 @@ impl Session {
                         if let Some(ctx) = &repaint {
                             // Batch noisy output rather than painting for every read.
                             ctx.request_repaint_after(Duration::from_millis(100));
-                        }
-                        if approver.as_mut().is_some_and(|a| a.push(&buffer[..n]))
-                            && sender.send(Output::CertificatePrompt).is_err()
-                        {
-                            return;
                         }
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -187,9 +172,7 @@ impl Session {
             bail!("Enter a single response without control characters");
         }
         if secret && self.echo_enabled()? {
-            bail!(
-                "The terminal is still echoing input. Wait for a password prompt, or turn off ‘Secret’ for a non-secret response."
-            );
+            bail!("The terminal is still echoing input. Wait for the authentication prompt.");
         }
         self.writer.write_all(text.as_bytes())?;
         self.writer.write_all(b"\n")?;

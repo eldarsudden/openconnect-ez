@@ -156,6 +156,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn certificate_trust_is_opt_in_for_old_and_new_profiles() {
+        assert!(!Profile::default().always_trust_certificate);
+        let profile: Profile =
+            serde_json::from_str(r#"{"server":"https://vpn.example.com"}"#).unwrap();
+        assert!(!profile.always_trust_certificate);
+    }
+
+    #[test]
     fn debug_defaults_off_and_round_trips_into_engine_arguments() {
         let mut profile: Profile =
             serde_json::from_str(r#"{"server":"https://vpn.example.com"}"#).unwrap();

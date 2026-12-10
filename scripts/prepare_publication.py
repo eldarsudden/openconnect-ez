@@ -20,7 +20,7 @@ FILES = {
 }
 TREES = {'docs', 'src', 'scripts', 'packaging', 'assets', '.github', 'tools/icons', 'vendor/eframe'}
 SKIP = {'target', '__pycache__', 'AppIcon.iconset', '.DS_Store'}
-SUFFIXES = {'.rs', '.py', '.sh', '.json', '.toml', '.lock', '.md', '.MD',
+SUFFIXES = {'.rs', '.c', '.py', '.sh', '.json', '.toml', '.lock', '.md', '.MD',
             '.txt', '.svg', '.png', '.ico', '.icns', '.plist', '.js', '.nsi',
             '.desktop', '.yml', '.yaml'}
 RULES = {
@@ -102,16 +102,8 @@ def collect():
     return paths
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true', help='Validate without writing an archive')
-    args = parser.parse_args()
-    paths = collect()
-    print(f'Publication checks passed: {len(paths)} source files')
-    if args.check:
-        return
-    output = ROOT / 'dist/OpenConnect-EZ-source.zip'
-    output.parent.mkdir(exist_ok=True)
+def write_archive(output, paths):
+    output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
         for path in paths:
             name = path.relative_to(ROOT).as_posix()
@@ -123,6 +115,19 @@ def main():
             archive.writestr(info, path.read_bytes())
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.with_suffix('.zip.sha256').write_text(f'{digest}  {output.name}\n')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='Validate without writing an archive')
+    parser.add_argument('--output', type=Path, default=ROOT / 'dist/OpenConnect-EZ-source.zip')
+    args = parser.parse_args()
+    paths = collect()
+    print(f'Publication checks passed: {len(paths)} source files')
+    if args.check:
+        return
+    output = args.output
+    write_archive(output, paths)
     print(output)
 
 

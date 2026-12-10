@@ -8,7 +8,7 @@ Add a profile with a full HTTPS URL such as `https://vpn.example.com`; select th
 
 Use the menu button beside OpenConnect EZ to collapse the profiles sidebar into a narrow icon rail. Connection settings and Session output expand into the freed space. The menu button restores the previous sidebar width; Add profile and Settings remain stacked at the bottom, with text labels in the expanded sidebar and icon-only buttons with hover labels in compact mode. Compact mode hides the title and caption.
 
-Click Connect and answer requests in Session output, or use Batch mode. Use Send saved VPN password only at the VPN password prompt. Clear Secret for nonsecret choices such as a group number or `yes/no`; secret input requires terminal echo to be disabled.
+Click Connect and follow the sign-in dialogs. Passwords and other secrets are masked. Choose a group from the options supplied by the gateway. The VPN password dialog offers the profile password when one is available. Session output displays diagnostic messages.
 
 Closing the main window hides it in the tray and keeps the VPN running. Use the tray menu or Dock icon to show it. Disconnect interrupts OpenConnect; Quit and Command-Q wait for its network cleanup before exiting. A stalled engine can delay shutdown; there is no unconditional forced kill.
 
@@ -22,7 +22,7 @@ The active colors are amber while connecting, authenticating, reconnecting or st
 
 ## Application information and updates
 
-Settings shows the current version and links to GitHub and Releases. **Check for updates** makes one bounded HTTPS metadata request for the latest stable GitHub release. It runs in a worker thread only when clicked; no check or download happens at startup. No GitHub token, VPN profile or credentials are sent.
+**Settings → About & updates** shows the app and bundled libopenconnect versions, the profiles path and links to GitHub and Releases. The **System authorization** section shows whether the temporary helper is ready. **Check for updates** makes one bounded HTTPS metadata request for the latest stable GitHub release. It runs in a worker thread only when clicked; no check or download happens at startup. No GitHub token, VPN profile or credentials are sent.
 
 When a newer version is available, Settings shows release notes and the matching macOS DMG and SHA-256 links. Downloads open in the browser. Verify the checksum, use Quit OpenConnect EZ and wait for VPN cleanup, then replace the app from the DMG. Profiles and Keychain credentials stay in their existing locations. This is a manual installation; the application does not replace itself or request updater administrator privileges. Network errors leave the current application usable, with the Releases link available as a fallback.
 
@@ -34,11 +34,11 @@ Batch mode settings belong to each profile. Default Password prompt is `Password
 
 If the server prints an instruction such as `Enter OTP code` before `Response:`, set OTP message to `Enter OTP code` and OTP prompt to `Response:`. A nonempty OTP message must match the immediately preceding nonempty line. Old messages elsewhere in the log do not qualify. With an empty OTP message only the prompt is matched; use a message when `Response:` is also used for other authentication steps.
 
-The username and group are passed to OpenConnect as normal arguments. Batch mode sends the VPN password at the configured prompt with echo disabled. If OpenConnect prints `Login error.` immediately before asking for the VPN password again, Batch mode retries once automatically. A further rejection opens a dialog for manual entry. Unknown prompts, PINs and password changes remain manual. The administrator password is never part of Batch mode.
+The username and group are passed to the VPN session without shell interpolation. Batch mode matches the password and OTP fields reported by libopenconnect for the selected protocol. Batch mode sends the VPN password at the configured prompt with echo disabled. If OpenConnect reports `Login error.` immediately before asking for the VPN password again, Batch mode retries once automatically. A further rejection opens a dialog for manual entry. Unknown prompts, PINs and password changes remain manual. The administrator password is never part of Batch mode.
 
-An OTP request restores the main window and opens a masked modal input. Send OTP or Enter submits it; Cancel, Escape or closing the main window cancels the connection. Sending OTP alone does not hide the window. Settings → Minimize on successful connect hides it once after confirmed tunnel setup when enabled; showing it manually does not trigger repeated hiding.
+Sign-in requests restore the main window. An OTP request opens a masked dialog. Send OTP or Enter submits it; Cancel, Escape or closing the main window cancels the connection. Sending OTP alone does not hide the window. Settings → Connection → Minimize on successful connect hides it once after confirmed tunnel setup when enabled; showing it manually does not trigger repeated hiding.
 
-Settings → Startup connection selects a saved Batch mode profile. Startup makes one connection attempt after helper authorization and hides the window if a tray is available. An OTP or VPN password retry prompt restores the window. Connection failure shows diagnostics. Removing the profile or disabling its Batch mode/password storage disables startup connection when saved.
+In Settings → Connection, select a saved Batch mode profile under Startup profile and enable Connect automatically on startup. Startup makes one connection attempt after helper authorization and hides the window if a tray is available. A sign-in request that needs a response restores the window. Connection failure shows diagnostics. Removing the profile or disabling its Batch mode/password storage disables startup connection when saved.
 
 ## Connection behavior
 
@@ -57,9 +57,9 @@ These controls use the unchanged bundled engine. See the [OpenConnect manual](ht
 
 ## Certificates, routes and DNS
 
-OpenConnect checks certificates against the bundled Mozilla CA set. `--no-system-trust` prevents accidental dependence on OpenSSL trust files on the build machine. A profile's custom CA file replaces the bundled set. Certificates from macOS Keychain are not imported automatically.
+OpenConnect checks certificates against the bundled Mozilla CA set. The worker disables the OpenSSL system trust store for the VPN session. A profile's custom CA file replaces the bundled set. Certificates from macOS Keychain are not imported automatically.
 
-Always trust this server's certificate is **off by default**. Enabling it automatically accepts OpenConnect's exact untrusted-certificate prompt only for the profile hostname. This can accept expired, untrusted or hostname-mismatched certificates. Redirects to other hostnames still require manual confirmation. Prefer a valid certificate or an explicit corporate CA.
+Always trust this server's certificate is **off by default**. Enabling it automatically accepts OpenConnect's exact untrusted-certificate prompt only for the profile hostname. This can accept expired, untrusted or hostname-mismatched certificates. For manual confirmation, the certificate dialog shows the server, verification error and fingerprint. Accept for this session grants trust for the current connection. Reject stops authentication. Redirects to other hostnames require their own confirmation. Prefer a valid certificate or an explicit corporate CA.
 
 Routes and DNS each default to receiving server settings. For manual routes, enter IPv4/IPv6 CIDRs separated by whitespace or commas, for example `10.20.0.0/16` and `2001:db8::/32`. Networks are normalized. An empty manual route list suppresses server/default routes while retaining required tunnel/gateway routes. Explicit `0.0.0.0/0` and `::/0` request full-tunnel routing.
 

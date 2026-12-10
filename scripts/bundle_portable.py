@@ -7,8 +7,9 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
-import tarfile
 import tempfile
+from build_library_worker import build as build_library_worker
+from prepare_publication import collect, write_archive
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -24,10 +25,7 @@ def main():
     if args.offline: command.append('--offline')
     subprocess.run(command, cwd=ROOT, check=True)
     target = 'x86_64-pc-windows-gnu' if args.windows else None
-    cargo = ['cargo', 'build', '--release', '--locked']
-    if args.offline: cargo.append('--offline')
-    if target: cargo += ['--target', target]
-    subprocess.run(cargo, cwd=ROOT, check=True)
+    build_library_worker(windows=args.windows, offline=args.offline)
     import re
     version = re.search(r'^version = "([^"]+)"', (ROOT/'Cargo.toml').read_text(), re.M).group(1)
     dist = ROOT/'dist'
@@ -37,12 +35,23 @@ def main():
     binary = ROOT/'target'
     if target: binary /= target
     binary = binary/'release'/('openconnect-ez.exe' if args.windows else 'openconnect-ez')
+    suffix = '.exe' if args.windows else ''
+    worker = binary.with_name(f'openconnect-ez-library-worker{suffix}')
     with tempfile.TemporaryDirectory(prefix='oc-ez-package-') as temporary:
         staging = Path(temporary)
         app = staging/'OpenConnect EZ' if args.windows else staging/'root/opt/openconnect-ez'
         app.mkdir(parents=True)
         shutil.copy2(binary, app/binary.name)
         shutil.copytree(runtime, app/'engine')
+        engine_bin = app/'engine/bin'
+        engine_bin.mkdir(exist_ok=True)
+        packaged_worker = engine_bin/worker.name
+        shutil.copy2(worker, packaged_worker)
+        manifest_path = app/'engine/share/manifest.json'
+        manifest = json.loads(manifest_path.read_text())
+        manifest['worker_sha256'] = hashlib.sha256(packaged_worker.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest, indent=2)+'\n')
+        write_archive(app/'engine/share/sources/OpenConnect-EZ-source.zip', collect())
         for path in [ROOT/'LICENSE', ROOT/'assets/MaterialDesign-LICENSE.txt', ROOT/'assets/Apache-2.0.txt']:
             shutil.copy2(path, app/path.name)
         (app/'eframe').mkdir()
@@ -55,7 +64,9 @@ def main():
         else:
             subprocess.run([app/'openconnect-ez', '--check-engine'], check=True)
             subprocess.run([app/'openconnect-ez', '--check-helper'], check=True)
-            subprocess.run([app/'engine/bin/openconnect', '--version'], check=True)
+            version_output = subprocess.check_output([packaged_worker, '--version'], text=True).strip()
+            if version_output != f'libopenconnect v{manifest["openconnect"]}':
+                raise RuntimeError(f'Unexpected bundled worker version: {version_output}')
             deb_arch = {'x86_64':'amd64', 'aarch64':'arm64'}[arch]
             root = staging/'root'
             (root/'DEBIAN').mkdir()

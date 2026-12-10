@@ -1,3 +1,5 @@
+use crate::auth_event::{AuthEvent, MAX_RECORD, RECORD_PREFIX};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ConnectionState {
     #[default]
@@ -25,6 +27,7 @@ impl ConnectionState {
 pub enum Decoded {
     Text(Vec<u8>),
     State(ConnectionState),
+    Auth(AuthEvent),
 }
 
 pub struct Decoder {
@@ -57,7 +60,8 @@ impl Decoder {
                     .position(|b| *b == 0x1f)
                 {
                     let end = self.prefix.len() + end;
-                    let state = match &self.pending[self.prefix.len()..end] {
+                    let body = &self.pending[self.prefix.len()..end];
+                    let state = match body {
                         b"connected" => Some(ConnectionState::Connected),
                         b"reconnecting" => Some(ConnectionState::Reconnecting),
                         b"stopping" => Some(ConnectionState::Stopping),
@@ -65,15 +69,23 @@ impl Decoder {
                         b"failed" => Some(ConnectionState::Failed),
                         _ => None,
                     };
+                    let auth = if body.len() <= MAX_RECORD {
+                        body.strip_prefix(RECORD_PREFIX)
+                            .and_then(|json| serde_json::from_slice::<AuthEvent>(json).ok())
+                    } else {
+                        None
+                    };
                     let frame: Vec<_> = self.pending.drain(..=end).collect();
                     if let Some(state) = state {
                         out.push(Decoded::State(state));
+                    } else if let Some(auth) = auth {
+                        out.push(Decoded::Auth(auth));
                     } else {
                         out.push(Decoded::Text(frame));
                     }
                     continue;
                 }
-                if self.pending.len() < self.prefix.len() + 64 {
+                if self.pending.len() <= self.prefix.len() + MAX_RECORD {
                     break;
                 }
                 out.push(Decoded::Text(self.pending.drain(..1).collect()));
@@ -104,7 +116,11 @@ mod tests {
         let mut text = Vec::new();
         for byte in "Привет\n\x1eOC_EZ_wrong:connected\x1f\n\x1eOC_EZ_nonce:connected\x1f\n\x1eOC_EZ_nonce:reconnecting\x1f\n\x1eOC_EZ_nonce:disconnected\x1f\n".as_bytes() {
             for event in decoder.push(&[*byte]) {
-                match event { Decoded::State(state) => states.push(state), Decoded::Text(bytes) => text.extend(bytes) }
+                match event {
+                    Decoded::State(state) => states.push(state),
+                    Decoded::Text(bytes) => text.extend(bytes),
+                    Decoded::Auth(_) => panic!("Unexpected authentication event"),
+                }
             }
         }
         assert_eq!(
@@ -116,6 +132,51 @@ mod tests {
             ]
         );
         assert!(String::from_utf8(text).unwrap().contains("Привет"));
+    }
+
+    #[test]
+    fn structured_authentication_frames_are_nonce_scoped_and_hidden_from_output() {
+        let payload =
+            br#"auth:{"sequence":3,"request":{"Secret":{"label":"Password:","context":"Login error.","kind":"Vpn"}}}"#;
+        let mut decoder = Decoder::new("session");
+        let mut events = Vec::new();
+        let bytes = [
+            b"\x1eOC_EZ_other:".as_slice(),
+            payload,
+            b"\x1f\r\n\x1eOC_EZ_session:",
+            payload,
+            b"\x1f",
+        ]
+        .concat();
+        for byte in bytes {
+            events.extend(decoder.push(&[byte]));
+        }
+        let records = events
+            .iter()
+            .filter_map(|event| match event {
+                Decoded::Auth(record) => Some(record),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let [
+            AuthEvent {
+                sequence,
+                request:
+                    Some(crate::auth_event::Request::Secret {
+                        label,
+                        context,
+                        kind: crate::auth_event::SecretKind::Vpn,
+                    }),
+            },
+        ] = records.as_slice()
+        else {
+            panic!("Expected one secret prompt from the current session");
+        };
+        assert_eq!(
+            (*sequence, label.as_str(), context.as_deref()),
+            (3, "Password:", Some("Login error."))
+        );
+        assert!(matches!(events.last(), Some(Decoded::Auth(_))));
     }
 
     #[test]

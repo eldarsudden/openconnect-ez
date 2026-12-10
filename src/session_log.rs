@@ -22,6 +22,7 @@ impl SessionLog {
         }
     }
 
+    #[cfg(test)]
     pub fn screen(&self) -> &vt100::Screen {
         self.parser.screen()
     }

@@ -1,6 +1,6 @@
 # OpenConnect EZ
 
-A native Rust desktop client for [OpenConnect](https://www.infradead.org/openconnect/). The VPN engine and its dependencies are bundled: no Homebrew or separate OpenConnect installation is needed.
+A native Rust desktop client for [OpenConnect](https://www.infradead.org/openconnect/). The app bundles libopenconnect and its dependencies for every supported protocol. No Homebrew or separate OpenConnect installation is needed.
 
 macOS packages support Apple Silicon and Intel. CI also builds an experimental Linux x86_64 .deb on Ubuntu 24.04; native Linux VPN, polkit and desktop behavior remain unverified. The Windows port is experimental and built only on request.
 

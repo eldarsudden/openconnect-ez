@@ -7,9 +7,8 @@ import os
 from pathlib import Path
 import platform
 import shutil
-import subprocess
 import zipfile
-from build_engine import ROOT, LOCK, fetch, unpack, run, sha256
+from build_engine import ROOT, LOCK, fetch, unpack, run
 
 
 def main():
@@ -35,9 +34,9 @@ def main():
     artifacts = {key: fetch(item, args.offline) for key, item in sources_lock.items()}
     fingerprint = hashlib.sha256(LOCK.read_bytes() + extra_lock.read_bytes() + Path(__file__).read_bytes() + target.encode()).hexdigest()
     stamp = build / 'build.sha256'
-    binary = runtime / ('bin/openconnect.exe' if windows else 'bin/openconnect')
+    library = build / 'src' / f'openconnect-{lock["openconnect"]["version"]}' / '.libs/libopenconnect.a'
     wrapper = 'vpnc-status.js' if windows else 'vpnc-status.sh'
-    if binary.exists() and stamp.exists() and stamp.read_text() == fingerprint:
+    if library.is_file() and (runtime / 'share/manifest.json').is_file() and stamp.exists() and stamp.read_text() == fingerprint:
         shutil.copy2(ROOT / 'packaging' / wrapper, runtime / 'share' / wrapper)
         (runtime / 'share' / wrapper).chmod(0o755)
         return
@@ -80,13 +79,10 @@ def main():
         flags += ['--host=x86_64-w64-mingw32']
     if (oc / 'Makefile').exists(): run(['make', 'clean'], oc, env, log)
     run([str(oc / 'configure'), *flags], oc, env, log)
-    run(['make', f'-j{jobs}', 'openconnect.exe' if windows else 'openconnect'], oc, env, log)
+    run(['make', f'-j{jobs}', 'libopenconnect.la'], oc, env, log)
     if runtime.exists(): shutil.rmtree(runtime)
-    (runtime / 'bin').mkdir(parents=True)
     share = runtime / 'share'
     (share / 'licenses').mkdir(parents=True)
-    shutil.copy2(oc / ('openconnect.exe' if windows else 'openconnect'), binary)
-    binary.chmod(0o755)
     shutil.copy2(ROOT / 'packaging' / wrapper, share / wrapper)
     (share / wrapper).chmod(0o755)
     script_key = 'vpnc_script_windows' if windows else 'vpnc_script'
@@ -99,6 +95,7 @@ def main():
     shutil.copy2(artifacts['vpnc_license'], share / 'licenses/vpnc-script-GPL-2.0.txt')
     shutil.copy2(artifacts['ca_license'], share / 'licenses/Mozilla-MPL-2.0.txt')
     if windows:
+        (runtime / 'bin').mkdir()
         shutil.copy2(xml / 'Copyright', share / 'licenses/libxml2.txt')
         shutil.copy2(zlib / 'LICENSE', share / 'licenses/zlib.txt')
         with zipfile.ZipFile(artifacts['wintun']) as archive:
@@ -109,11 +106,7 @@ def main():
     for artifact in artifacts.values(): shutil.copy2(artifact, corresponding / artifact.name)
     for path in [LOCK, extra_lock, Path(__file__), ROOT/'scripts/build_engine.py', ROOT/'packaging'/wrapper]: shutil.copy2(path, corresponding / path.name)
     (corresponding / 'BUILD.txt').write_text('Unmodified upstream sources. Restore scripts/ and packaging/ paths, and cached archives to target/engine/downloads. Run python3 scripts/build_engine_portable.py --offline' + (' --windows' if windows else '') + ' in Linux with the development dependencies listed in docs/BUILDING.md.\n')
-    (share / 'manifest.json').write_text(json.dumps({'openconnect':lock['openconnect']['version'], 'openssl':lock['openssl']['version'], 'platform':target, 'binary_sha256':sha256(binary), 'configure':flags}, indent=2)+'\n')
-    if not windows:
-        output = subprocess.check_output([binary, '--version'], text=True, stderr=subprocess.STDOUT)
-        if f'v{lock["openconnect"]["version"]}' not in output: raise RuntimeError(output)
-        print(output)
+    (share / 'manifest.json').write_text(json.dumps({'openconnect':lock['openconnect']['version'], 'openssl':lock['openssl']['version'], 'platform':target, 'configure':flags}, indent=2)+'\n')
     stamp.write_text(fingerprint)
     print(f'Built {runtime}')
 
