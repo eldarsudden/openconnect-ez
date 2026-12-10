@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import secrets
 import select
 import signal
 import ssl
@@ -18,7 +19,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 import xml.etree.ElementTree as ET
 
-TOKEN = "1234567890abcdef" * 2
+TOKEN = secrets.token_hex(16)
 PREFIX = f"\x1eOC_EZ_{TOKEN}:auth:".encode()
 PASSWORD = "fixture-vpn-Привет"
 OTP = "123456"

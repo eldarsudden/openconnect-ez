@@ -1,0 +1,2 @@
+# False positive for the fixed session nonce in the original loopback test fixture.
+2fccda145bc9f8b162db38d1a3aef44bd48094bc:scripts/test_library_worker.py:generic-api-key:21

@@ -15,7 +15,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = {
-    '.gitignore', '.gitattributes', 'AGENTS.MD', 'Cargo.toml', 'Cargo.lock', 'build.rs',
+    '.gitignore', '.gitattributes', '.gitleaksignore', 'AGENTS.MD', 'Cargo.toml', 'Cargo.lock', 'build.rs',
     'README.md', 'MACOS.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md',
 }
 TREES = {'docs', 'src', 'scripts', 'packaging', 'assets', '.github', 'tools/icons', 'vendor/eframe'}
