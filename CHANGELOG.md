@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.4.6 — 2026-12-15
+
+- Include the dialog improvements prepared in 0.4.5: use one-line `Profile - Window title` headings and right-aligned authentication actions with the shared control style.
+
+- Store the experimental Windows helper runtime under the machine-wide ProgramData folder resolved through Windows, retaining its administrator-only ACL and cleanup on helper exit. Linux continues to use its protected installed runtime.
+
+- Keep the privileged macOS runtime snapshot under `/private/var/run` instead of temporary storage so long-running sessions retain their disconnect scripts. Preserve root-only permissions, signature verification, and cleanup when the helper exits.
+
+## 0.4.5 — 2026-12-11
+
+- Format all profile-related dialog headings, including deletion confirmation, as "Profile - Window title" on one row, with truncation and a full-title tooltip.
+- Align authentication dialog actions to the right, with Cancel or Reject before the primary action, using the shared application control style.
+
 ## 0.4.4 — 2026-12-10
 
 - Run all seven supported VPN protocols through bundled libopenconnect 9.21. Installers include the session worker, the CA bundle, the upstream network script, and corresponding sources.

@@ -611,7 +611,31 @@ impl Drop for PrivateDirectory {
     }
 }
 fn private_directory() -> Result<PrivateDirectory> {
-    let path = std::env::temp_dir().join(format!("oc-ez-root-{}", uuid::Uuid::new_v4().simple()));
+    // Resolve the machine-wide data folder through Windows, not user-controlled
+    // TEMP/PROGRAMDATA environment variables. Disconnect hooks must survive
+    // temporary-file cleanup throughout the helper's lifetime.
+    let mut folder = [0u16; MAX_PATH as usize];
+    ensure!(
+        unsafe {
+            SHGetFolderPathW(
+                std::ptr::null_mut(),
+                CSIDL_COMMON_APPDATA as i32,
+                std::ptr::null_mut(),
+                SHGFP_TYPE_CURRENT as u32,
+                folder.as_mut_ptr(),
+            )
+        } >= 0,
+        "Cannot locate the protected runtime storage"
+    );
+    let length = folder
+        .iter()
+        .position(|c| *c == 0)
+        .context("Invalid runtime storage path")?;
+    ensure!(length > 0, "Runtime storage path is empty");
+    use std::os::windows::ffi::OsStringExt;
+    let base = PathBuf::from(std::ffi::OsString::from_wide(&folder[..length]));
+    ensure!(base.is_absolute(), "Runtime storage path must be absolute");
+    let path = base.join(format!("oc-ez-root-{}", uuid::Uuid::new_v4().simple()));
     let security = descriptor("D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)")?;
     let attributes = SECURITY_ATTRIBUTES {
         nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,

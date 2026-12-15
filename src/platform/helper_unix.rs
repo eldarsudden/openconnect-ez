@@ -652,6 +652,14 @@ fn verify_installed_runtime(directory: &Path) -> Result<()> {
     tree(&directory.join("engine"))
 }
 
+// The network scripts are needed again on disconnect, potentially days after
+// authorization. Do not put this runtime in TMPDIR: temporary-file cleaners
+// may remove scripts that the running worker has not kept open.
+#[cfg(target_os = "macos")]
+fn snapshot_path() -> PathBuf {
+    Path::new("/private/var/run").join(format!("oc-ez-root-{}", uuid::Uuid::new_v4().simple()))
+}
+
 /// Entrypoint is dispatched before eframe, Keychain and profile loading.
 pub fn run(args: &[String]) -> Result<()> {
     ensure!(
@@ -689,9 +697,7 @@ pub fn run(args: &[String]) -> Result<()> {
     );
     #[cfg(target_os = "macos")]
     let (_snapshot, engine) = {
-        let snapshot = PrivateDirectory(
-            std::env::temp_dir().join(format!("oc-ez-root-{}", uuid::Uuid::new_v4().simple())),
-        );
+        let snapshot = PrivateDirectory(snapshot_path());
         fs::DirBuilder::new().mode(0o700).create(&snapshot.0)?;
         let trusted_bundle = snapshot.0.join("OpenConnect EZ.app");
         copy_tree(bundle, &trusted_bundle)?;
@@ -1171,6 +1177,16 @@ while True: time.sleep(1)
         until(&mut terminal, &mut log, "ECHO_ON");
         drop(status);
         done_receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn runtime_snapshot_is_outside_temporary_storage_and_uniquely_scoped() {
+        let first = snapshot_path();
+        let second = snapshot_path();
+        assert_eq!(first.parent(), Some(Path::new("/private/var/run")));
+        assert!(!first.starts_with(std::env::temp_dir()));
+        assert_ne!(first, second);
     }
 
     #[cfg(target_os = "macos")]

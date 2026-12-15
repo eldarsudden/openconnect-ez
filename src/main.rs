@@ -31,6 +31,12 @@ use std::time::{Duration, Instant};
 use zeroize::Zeroize;
 
 const SECTION_TOP_INSET: i8 = 12;
+fn profile_window_heading(ui: &mut egui::Ui, profile: &str, window: &str) {
+    let title = format!("{profile} - {window}");
+    ui.add(egui::Label::new(egui::RichText::new(&title).heading()).truncate())
+        .on_hover_text(&title);
+}
+
 const BUTTON_HEIGHT: f32 = 28.0;
 const ACTION_ICON_SIZE: f32 = 20.0;
 const HELP_ICON_SIZE: f32 = 16.0;
@@ -1075,7 +1081,7 @@ impl App {
         }
         let response = egui::Modal::new(egui::Id::new("confirm_delete_profile")).show(ctx, |ui| {
             ui.set_max_width(380.0);
-            ui.heading("Delete profile?");
+            profile_window_heading(ui, &name, "Delete profile");
             ui.label(format!("Delete ‘{name}’ and its saved VPN password?"));
             ui.add_space(12.0);
             ui.horizontal(|ui| {

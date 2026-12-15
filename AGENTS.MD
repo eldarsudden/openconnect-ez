@@ -54,6 +54,10 @@ the user in their preferred language. Do not spawn agents unless requested.
 
 ## UI style requirements
 
+- Use `Profile - Window title` for all profile-related dialog headings (for
+  example, `Connection - Login failed`). Keep the heading on one line with
+  truncation and a full-title tooltip, using the shared heading helper.
+
 - Treat these rules as requirements for all future UI changes. Use shared
   constants and helpers for repeated dimensions instead of per-widget offsets.
   Dimensions below are egui logical pixels and must scale with display DPI.

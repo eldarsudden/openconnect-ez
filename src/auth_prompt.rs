@@ -172,8 +172,7 @@ impl Dialog {
         let modal =
             egui::Modal::new(egui::Id::new(("vpn_auth_prompt", self.sequence))).show(ctx, |ui| {
                 ui.set_width(DIALOG_WIDTH.min((ctx.content_rect().width() - 32.0).max(0.0)));
-                ui.heading(heading);
-                ui.add(egui::Label::new(name).truncate());
+                crate::profile_window_heading(ui, name, heading);
                 let mut input_submitted = false;
                 let can_submit = match &self.request {
                     Request::Secret { label, context, .. } | Request::Text { label, context } => {
@@ -259,7 +258,14 @@ impl Dialog {
                 }
                 let certificate = matches!(&self.request, Request::Certificate { .. });
                 let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
-                ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(can_submit, egui::Button::new(submit))
+                        .clicked()
+                        || (input_submitted && can_submit)
+                    {
+                        return Some(Action::Submit);
+                    }
                     let cancel = if certificate { "Reject" } else { "Cancel" };
                     if ui.button(cancel).clicked() || escape {
                         return Some(if certificate {
@@ -267,13 +273,6 @@ impl Dialog {
                         } else {
                             Action::Cancel
                         });
-                    }
-                    if ui
-                        .add_enabled(can_submit, egui::Button::new(submit))
-                        .clicked()
-                        || (input_submitted && can_submit)
-                    {
-                        return Some(Action::Submit);
                     }
                     None
                 })
