@@ -2,7 +2,7 @@
 Type=Application
 Name=OpenConnect EZ
 Comment=VPN connection profiles
-Exec=/opt/openconnect-ez/openconnect-ez
+Exec=openconnect-ez
 Icon=openconnect-ez
 Terminal=false
 Categories=Network;Security;

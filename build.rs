@@ -121,7 +121,13 @@ fn build_library_bridge() {
                 "moldname", "mingwex", "msvcrt",
             ]
         }
-        _ => &["xml2", "z"],
+        "linux" => {
+            let native = variable_path("OC_EZ_NATIVE_DIR");
+            archives.push(native.join("xml-install/lib/libxml2.a"));
+            archives.push(native.join("zlib-install/lib/libz.a"));
+            &["m"]
+        }
+        _ => unreachable!("Unsupported library worker target: {target}"),
     };
     println!("cargo:rustc-link-arg-bin={WORKER}={}", object.display());
     if target == "windows" {

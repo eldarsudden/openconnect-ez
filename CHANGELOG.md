@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.4.7 — 2026-12-21
+
+- Distribute Linux x86_64 as an AppImage built on Ubuntu 22.04. Bundle libxml2 and zlib with the VPN worker. VPN authorization uses a root-owned extraction of the AppImage.
+- Include the experimental Windows x86_64 installer and its SHA-256 checksum in GitHub releases. The release workflow checks the installed engine, helper and Wintun signature on Windows.
+- Put Connect and Disconnect above Show OpenConnect EZ in the tray menu.
+
 ## 0.4.6 — 2026-12-15
 
 - Include the dialog improvements prepared in 0.4.5: use one-line `Profile - Window title` headings and right-aligned authentication actions with the shared control style.

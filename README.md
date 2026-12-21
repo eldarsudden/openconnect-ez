@@ -2,7 +2,7 @@
 
 A native Rust desktop client for [OpenConnect](https://www.infradead.org/openconnect/). The app bundles libopenconnect and its dependencies for every supported protocol. No Homebrew or separate OpenConnect installation is needed.
 
-macOS packages support Apple Silicon and Intel. CI also builds an experimental Linux x86_64 .deb on Ubuntu 24.04; native Linux VPN, polkit and desktop behavior remain unverified. The Windows port is experimental and built only on request.
+Releases include macOS packages for Apple Silicon and Intel, an experimental Linux x86_64 AppImage, and an experimental Windows x86_64 installer. See the [Linux and Windows installation instructions](docs/BUILDING.md#experimental-linux-and-windows-installation) for VPN setup.
 
 ## Features
 
@@ -16,7 +16,7 @@ OpenConnect handles VPN protocols, TLS and tunnel management without modificatio
 
 ## Download and documentation
 
-- [Releases](https://github.com/eldarsudden/openconnect-ez/releases) — macOS packages and checksums.
+- [Releases](https://github.com/eldarsudden/openconnect-ez/releases) — macOS, Linux and Windows packages and checksums.
 - [macOS setup](MACOS.md) — installation, first launch without notarization, `xattr` and troubleshooting.
 - [Configuration](docs/CONFIGURATION.md) — profiles, authentication, certificates, routes, DNS and stored data.
 - [Building and development](docs/BUILDING.md) — local builds, GitHub Actions and experimental ports.

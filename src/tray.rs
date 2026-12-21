@@ -65,8 +65,8 @@ impl Tray {
         menu.append_items(&[
             &status,
             &PredefinedMenuItem::separator(),
-            &show,
             &connection,
+            &show,
             &PredefinedMenuItem::separator(),
             &quit,
         ])?;

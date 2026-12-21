@@ -630,7 +630,7 @@ fn verify_installed_runtime(directory: &Path) -> Result<()> {
         let meta = fs::symlink_metadata(path)?;
         ensure!(
             !meta.file_type().is_symlink() && meta.uid() == 0 && meta.mode() & 0o022 == 0,
-            "Install the package as root before authorization; runtime is writable or untrusted: {}",
+            "Run OpenConnect EZ from a root-owned installation before requesting authorization. For AppImage VPN setup, see docs/BUILDING.md. Untrusted path: {}",
             path.display()
         );
         Ok(())

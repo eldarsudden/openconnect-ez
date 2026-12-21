@@ -4,7 +4,7 @@ Run commands from the repository root. To install a ready-made macOS package, se
 
 ## Building locally
 
-Pinned components are recorded in `packaging/engine.lock.json` and `packaging/engine-portable.lock.json`: OpenConnect 9.21, OpenSSL 3.5.10, the upstream network scripts and the CA bundle dated 2026-11-05. Windows additionally includes pinned libxml2, zlib and the official Wintun 0.14.1 binary. Downloads, including cache hits, are SHA-256 checked. Upstream engine sources are not modified; executable code is never downloaded at application startup.
+Pinned components are recorded in `packaging/engine.lock.json` and `packaging/engine-portable.lock.json`: OpenConnect 9.21, OpenSSL 3.5.10, the upstream network scripts and the CA bundle dated 2026-11-05. Linux and Windows also bundle libxml2 and zlib. Windows includes the official Wintun 0.14.1 binary. Linux AppImage build tools and runtime sources are pinned in `packaging/appimage.lock.json`. Downloads, including cache hits, are SHA-256 checked. Upstream engine sources are not modified; executable code is never downloaded at application startup.
 
 ### macOS
 
@@ -31,19 +31,20 @@ Every VPN session runs a Rust worker statically linked to the pinned, unmodified
 
 ### Linux and Windows x86_64
 
-Build on Linux; Debian 12 is a useful baseline for older glibc compatibility. Packages built on newer distributions can require newer system libraries.
+Build on x86_64 Linux. Use Ubuntu 22.04 to match the Linux release baseline of glibc 2.35. Packages built on newer distributions can require newer system libraries.
 
 ```sh
 sudo apt-get update
 sudo apt-get install -y build-essential python3 perl cmake pkg-config \
-  libgtk-3-dev libayatana-appindicator3-dev libxml2-dev libsecret-tools fonts-dejavu-core \
+  libgtk-3-dev libayatana-appindicator3-dev libxkbcommon-dev libegl1-mesa-dev \
+  libsecret-tools desktop-file-utils squashfs-tools fonts-dejavu-core \
   gcc-mingw-w64-x86-64 nsis
 rustup target add x86_64-pc-windows-gnu
 python3 scripts/bundle_portable.py
 python3 scripts/bundle_portable.py --windows
 ```
 
-Output packages and SHA-256 sidecars appear in `dist/`. `--offline` is supported with complete source and Cargo caches. Windows builds statically link OpenSSL, libxml2 and zlib. Optional engine features requiring PKCS#11, libstoken, PSKC, PC/SC, GSSAPI/Kerberos, libproxy and LZ4 are disabled. Browser SSO and hardware-token flows remain unverified.
+The AppImage, NSIS installer and SHA-256 sidecars appear in `dist/`. `--offline` is supported with complete source and Cargo caches. Linux and Windows builds statically link OpenSSL, libxml2 and zlib into the worker. Optional engine features requiring PKCS#11, libstoken, PSKC, PC/SC, GSSAPI/Kerberos, libproxy and LZ4 are disabled. Browser SSO and hardware-token flows remain unverified.
 
 Every distributed package contains the applicable licenses and corresponding engine source archives with build recipes. Do not remove those resources from binary distributions.
 
@@ -51,9 +52,9 @@ Every distributed package contains the applicable licenses and corresponding eng
 
 Project repository: [eldarsudden/openconnect-ez](https://github.com/eldarsudden/openconnect-ez).
 
-The Desktop builds workflow runs on pushes, pull requests and manual dispatch. It checks publication contents, validates workflows with actionlint and scans the complete Git history with Gitleaks before building Apple Silicon and Intel macOS packages. Linux x86_64 also runs formatting, Clippy, tests and .deb packaging on Ubuntu 24.04 for every push, pull request and manual dispatch. The package is installed on the disposable runner and its engine/helper diagnostics are checked without a VPN connection. Windows jobs run only when explicitly selected during manual dispatch with build_portable. Scanner binaries are version-pinned and SHA-256 checked. A native Windows job checks the engine and helper diagnostics, resource relocation and the Wintun signature. It does not initiate a VPN, request elevation or access real credentials. macOS tests use `python3 scripts/test_macos.py`, which ad-hoc signs each test executable before the helper signature checks (required on Intel too).
+The Desktop builds workflow runs on pushes, pull requests and manual dispatch. It checks publication contents, validates workflows with actionlint and scans the complete Git history with Gitleaks. It builds Apple Silicon and Intel macOS packages and runs formatting, Clippy, tests and AppImage packaging on Ubuntu 22.04 x86_64. The Ubuntu job verifies extraction, relocation and the VPN worker with a loopback fixture. The Fedora check exercises engine and helper lookups from the same image. Version tags build Windows, and manual runs can include it with `build_portable`. A native Windows job installs the release installer and checks the engine, helper and Wintun signature. The diagnostics run without connecting to a VPN or accessing real credentials. macOS tests use `python3 scripts/test_macos.py` to ad-hoc sign test executables for the helper signature checks.
 
-Actions are pinned by commit SHA, the workflow token has read-only contents permission, and checkout does not persist Git credentials. Build jobs use GitHub-hosted runners and require no repository secrets. CI artifacts expire after 14 days. Version tags matching Cargo.toml publish macOS DMGs, the experimental Linux x86_64 .deb and their checksums to GitHub Releases after both macOS architectures and Linux pass; only the release job receives contents-write permission. The macOS artifact contains a DMG and its SHA-256 sidecar; the disk image preserves executable permissions and signatures. Keep engine licenses and sources in every artifact.
+Actions are pinned by commit SHA, the workflow token has read-only contents permission, and checkout does not persist Git credentials. Build jobs use GitHub-hosted runners and require no repository secrets. CI artifacts expire after 14 days. Version tags matching Cargo.toml publish both macOS DMGs, the Linux x86_64 AppImage, the Windows x86_64 installer and their checksums after the platform checks pass. The release job receives contents-write permission. Keep engine licenses and sources in every artifact.
 
 To prepare a clean source archive without caches, local notes, profiles or built applications:
 
@@ -85,6 +86,28 @@ GitHub release descriptions come directly from the matching version section in C
 
 ## Experimental Linux and Windows installation
 
-CI Linux packages target Ubuntu 24.04 x86_64; older distributions are not supported by these binaries. Linux packages install into `/opt/openconnect-ez` and depend on DejaVu fonts for Cyrillic and interface symbols. Install the `.deb` with `sudo apt install ./OpenConnect-EZ-<version>-linux-x86_64.deb`. A graphical polkit agent and a Secret Service provider, such as GNOME Keyring, are needed for authorization and password storage. GNOME also needs AppIndicator shell support for the tray. Without an available tray the app must not hide into an inaccessible window.
+### Linux AppImage
 
-Windows packages use an administrator-run NSIS installer and a temporary UAC helper. Keep the installation in a protected directory such as Program Files: the elevated helper rejects a user-writable application/runtime. The GUI stays unprivileged; VPN credentials use Credential Manager. The engine uses a hidden native console, checks `ENABLE_ECHO_INPUT` before secret input, and disconnects with Ctrl+C. Wintun is included; the application's installer is not currently Authenticode-signed.
+The x86_64 AppImage targets systems with glibc 2.35 or newer and uses the host's GTK 3 and desktop graphics stack. For the tray, install an AppIndicator or Ayatana AppIndicator library and use a desktop with StatusNotifierItem support. GNOME may need an AppIndicator extension. VPN use requires `pkexec`, a graphical polkit agent, TUN support and network utilities such as `ip`. Saving VPN passwords requires `secret-tool` and a Secret Service provider such as GNOME Keyring.
+
+To open the interface directly, verify the release checksum, run `chmod +x` on the AppImage and launch it as your user. Use `--appimage-extract-and-run` when FUSE is unavailable.
+
+For VPN use, extract the verified release under a root-owned directory and run the installed entrypoint as your user. The temporary polkit helper checks the ownership and permissions of the installed executable and engine. In the directory containing the download and its checksum, set `version` to the release version and use a fresh installation directory:
+
+```sh
+version=0.4.7
+image="OpenConnect-EZ-${version}-linux-x86_64.AppImage"
+checksum="$PWD/$image.sha256"
+install_dir="/opt/openconnect-ez-$version"
+sha256sum --check "$checksum" &&
+  sudo mkdir -m 0755 "$install_dir" &&
+  sudo install -o root -g root -m 0755 "$image" "$install_dir/$image" &&
+  (cd "$install_dir" && sha256sum --check "$checksum") &&
+  sudo sh -c 'cd "$1" && "./$2" --appimage-extract >/dev/null' sh "$install_dir" "$image"
+```
+
+Launch `/opt/openconnect-ez-0.4.7/squashfs-root/AppRun` as your normal user. Quit before switching versions so the current network session can clean up. Native VPN and desktop integration remain experimental.
+
+### Windows installer
+
+Run the x86_64 NSIS installer and keep the installation in a protected directory such as Program Files. Open the installed app as your normal user. The app uses a temporary UAC helper and stores VPN credentials in Credential Manager. The engine uses a hidden native console, checks `ENABLE_ECHO_INPUT` before secret input, and disconnects with Ctrl+C. Wintun is included. The installer is unsigned, and native VPN and UAC behavior remain experimental.

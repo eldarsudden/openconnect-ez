@@ -107,7 +107,7 @@ jobs:
 
   linux:
     needs: source-checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,35 +120,50 @@ jobs:
       - name: Install Linux build dependencies on disposable runner
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential python3 perl pkg-config cmake libxml2-dev libgtk-3-dev libayatana-appindicator3-dev libsecret-tools libxkbcommon-dev libegl1-mesa-dev fonts-dejavu-core
+          sudo apt-get install -y build-essential python3 perl pkg-config cmake libgtk-3-dev libayatana-appindicator3-dev libsecret-tools libxkbcommon-dev libegl1-mesa-dev fonts-dejavu-core desktop-file-utils squashfs-tools
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/engine/downloads
-          key: engine-linux-${{ hashFiles('packaging/engine*.lock.json') }}
+          key: engine-linux-${{ hashFiles('packaging/engine*.lock.json', 'packaging/appimage.lock.json') }}
       - run: python3 scripts/bundle_portable.py
-      - name: Verify Linux package and runtime dependencies
+      - name: Verify AppImage extraction, relocation and bundled worker
         run: |
-          (cd dist && sha256sum --check ./*.deb.sha256)
-          sudo apt-get install -y ./dist/*.deb
-          /opt/openconnect-ez/openconnect-ez --check-engine
-          /opt/openconnect-ez/openconnect-ez --check-helper
-          test ! -e /opt/openconnect-ez/engine/bin/openconnect
-          /opt/openconnect-ez/engine/bin/openconnect-ez-library-worker --version
-          python3 scripts/test_library_worker.py /opt/openconnect-ez/engine/bin/openconnect-ez-library-worker
+          (cd dist && sha256sum --check ./*.AppImage.sha256)
+          image=$(realpath dist/*.AppImage)
+          scratch=$(mktemp -d)
+          (cd "$scratch" && "$image" --appimage-extract >/dev/null)
+          app="$scratch/Alice's OpenConnect EZ"
+          mv "$scratch/squashfs-root" "$app"
+          "$app/AppRun" --check-engine
+          "$app/AppRun" --check-helper
+          test ! -e "$app/engine/bin/openconnect"
+          worker="$app/engine/bin/openconnect-ez-library-worker"
+          if readelf -d "$worker" | grep -Eq 'NEEDED.*lib(openconnect|ssl|crypto|xml2|z)\.so'; then
+            echo 'Unexpected dynamic VPN engine dependency'
+            exit 1
+          fi
+          python3 scripts/test_library_worker.py "$worker"
+      - name: Verify AppImage on Fedora
+        run: |
+          docker run --rm -v "$PWD/dist:/packages:ro" fedora:43 bash -euxc '
+            dnf -y install gtk3 libxkbcommon mesa-libEGL
+            /packages/*.AppImage --appimage-extract-and-run --check-engine
+            /packages/*.AppImage --appimage-extract-and-run --check-helper
+          '
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OpenConnect-EZ-linux-x86_64
           path: |
-            dist/*.deb
-            dist/*.deb.sha256
+            dist/*.AppImage
+            dist/*.AppImage.sha256
           if-no-files-found: error
           retention-days: 14
 
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_portable
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_portable)
     needs: source-checks
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -182,15 +197,6 @@ jobs:
             dist/*-setup.exe.sha256
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-runtime-for-verification
-          path: |
-            target/x86_64-pc-windows-gnu/release/openconnect-ez.exe
-            target/x86_64-pc-windows-gnu/release/openconnect-ez-library-worker.exe
-            target/engine/windows-x86_64/runtime/
-          if-no-files-found: error
-          retention-days: 7
 
   windows-smoke:
     needs: windows
@@ -199,20 +205,23 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-runtime-for-verification
+          name: OpenConnect-EZ-windows-x86_64
           path: package
       - shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Join-Path $env:RUNNER_TEMP "Alice's OpenConnect EZ"
-          New-Item -ItemType Directory -Force $app | Out-Null
-          Copy-Item package/x86_64-pc-windows-gnu/release/openconnect-ez.exe $app
-          Copy-Item -Recurse package/engine/windows-x86_64/runtime "$app/engine"
-          Copy-Item package/x86_64-pc-windows-gnu/release/openconnect-ez-library-worker.exe "$app/engine/bin"
-          & "$app/openconnect-ez.exe" --check-engine
-          if ($LASTEXITCODE -ne 0) { throw 'Engine lookup failed' }
-          & "$app/openconnect-ez.exe" --check-helper
-          if ($LASTEXITCODE -ne 0) { throw 'Helper check failed' }
+          $setup = Get-Item package/*-setup.exe
+          $checksum = (Get-Content "$($setup.FullName).sha256" -Raw).Trim()
+          if ($checksum -ine "$((Get-FileHash $setup.FullName).Hash)  $($setup.Name)") {
+            throw 'Installer checksum mismatch'
+          }
+          $app = Join-Path $env:ProgramFiles "Alice's OpenConnect EZ"
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$app" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Installer failed' }
+          foreach ($check in '--check-engine', '--check-helper') {
+            $diagnostic = Start-Process -FilePath "$app/openconnect-ez.exe" -ArgumentList $check -Wait -PassThru
+            if ($diagnostic.ExitCode -ne 0) { throw "Diagnostic $check failed" }
+          }
           if (Test-Path "$app/engine/bin/openconnect.exe") { throw 'Unexpected OpenConnect CLI' }
           & "$app/engine/bin/openconnect-ez-library-worker.exe" --version
           if ($LASTEXITCODE -ne 0) { throw 'libopenconnect worker failed' }
@@ -221,7 +230,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [source-checks, macos, linux]
+    needs: [source-checks, macos, linux, windows-smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -246,6 +255,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: OpenConnect-EZ-linux-x86_64
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: OpenConnect-EZ-windows-x86_64
           path: release-assets
       - name: Verify packages and publish release
         env:

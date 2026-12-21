@@ -85,7 +85,8 @@ def collect():
         for name in filter(None, tracked):
             if not allowed(name):
                 errors.append(f'{name}: tracked file outside publication allowlist')
-    for name in ['packaging/engine.lock.json', 'packaging/engine-portable.lock.json']:
+    for name in ['packaging/engine.lock.json', 'packaging/engine-portable.lock.json',
+                 'packaging/appimage.lock.json']:
         for key, item in json.loads((ROOT / name).read_text()).items():
             if not isinstance(item, dict):
                 continue

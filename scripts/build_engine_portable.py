@@ -28,7 +28,9 @@ def main():
     extra = json.loads(extra_lock.read_text())
     keys = ['openconnect', 'openssl', 'vpnc_license', 'ca_bundle', 'ca_license']
     sources_lock = {key: lock[key] for key in keys}
-    sources_lock.update({key: extra[key] for key in (['libxml2', 'zlib', 'vpnc_script_windows', 'wintun'] if windows else [])})
+    sources_lock.update({key: extra[key] for key in ['libxml2', 'zlib']})
+    if windows:
+        sources_lock.update({key: extra[key] for key in ['vpnc_script_windows', 'wintun']})
     if not windows:
         sources_lock['vpnc_script'] = lock['vpnc_script']
     artifacts = {key: fetch(item, args.offline) for key, item in sources_lock.items()}
@@ -42,7 +44,7 @@ def main():
         return
     src = build / 'src'
     build.mkdir(parents=True, exist_ok=True)
-    for key in ['openssl', 'openconnect'] + (['libxml2', 'zlib'] if windows else []):
+    for key in ['openssl', 'openconnect', 'libxml2', 'zlib']:
         tree = src / f'{key}-{sources_lock[key]["version"]}'
         if not tree.exists(): unpack(artifacts[key], src)
     ssl = src / f'openssl-{lock["openssl"]["version"]}'
@@ -62,20 +64,33 @@ def main():
         run(['make', f'-j{jobs}', 'build_libs'], ssl, env, log)
         ssl_stamp.write_text(ssl_hash)
     flags = ['--without-gnutls', '--disable-shared', '--enable-static', '--disable-nls', '--without-lz4', '--with-builtin-json', '--without-libproxy', '--without-stoken', '--without-libpcsclite', '--without-libpskc', '--without-gssapi', '--with-vpnc-script=/unused', '--prefix=/usr/local']
+    xml = src / f'libxml2-{extra["libxml2"]["version"]}'
+    zlib = src / f'zlib-{extra["zlib"]["version"]}'
+    xml_install = build / 'xml-install'
+    z_install = build / 'zlib-install'
+    cmake_target = ['-DCMAKE_SYSTEM_NAME=Windows', '-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc'] if windows else []
+    for source, install, options in [
+        (xml, xml_install, ['-DBUILD_SHARED_LIBS=OFF', '-DLIBXML2_WITH_ICONV=OFF',
+                           '-DLIBXML2_WITH_ZLIB=OFF', '-DLIBXML2_WITH_LZMA=OFF',
+                           '-DLIBXML2_WITH_PYTHON=OFF', '-DLIBXML2_WITH_PROGRAMS=OFF',
+                           '-DLIBXML2_WITH_TESTS=OFF']),
+        (zlib, z_install, ['-DZLIB_BUILD_SHARED=OFF', '-DZLIB_BUILD_STATIC=ON',
+                           '-DZLIB_BUILD_TESTING=OFF']),
+    ]:
+        directory = install.with_name(install.name.replace('-install', '-build'))
+        run(['cmake', '-S', str(source), '-B', str(directory), *cmake_target,
+             f'-DCMAKE_INSTALL_PREFIX={install}', '-DCMAKE_INSTALL_LIBDIR=lib', *options], build, env, log)
+        run(['cmake', '--build', str(directory), '--parallel', jobs], build, env, log)
+        run(['cmake', '--install', str(directory)], build, env, log)
+    env.update({
+        'PKG_CONFIG_LIBDIR': str(build / 'empty-pkgconfig'),
+        'LIBXML2_CFLAGS': f'-DLIBXML_STATIC -I{xml_install}/include/libxml2',
+        'LIBXML2_LIBS': f'-L{xml_install}/lib -lxml2' + (' -lws2_32 -lbcrypt' if windows else ' -lm'),
+        'ZLIB_CFLAGS': f'-I{z_install}/include',
+        'ZLIB_LIBS': f'-L{z_install}/lib ' + ('-lzs' if windows else '-lz'),
+    })
     if windows:
-        xml = src / f'libxml2-{extra["libxml2"]["version"]}'
-        xml_build = build / 'xml-build'
-        xml_install = build / 'xml-install'
-        run(['cmake', '-S', str(xml), '-B', str(xml_build), '-DCMAKE_SYSTEM_NAME=Windows', '-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc', f'-DCMAKE_INSTALL_PREFIX={xml_install}', '-DBUILD_SHARED_LIBS=OFF', '-DLIBXML2_WITH_ICONV=OFF', '-DLIBXML2_WITH_ZLIB=OFF', '-DLIBXML2_WITH_LZMA=OFF', '-DLIBXML2_WITH_PYTHON=OFF', '-DLIBXML2_WITH_PROGRAMS=OFF', '-DLIBXML2_WITH_TESTS=OFF'], build, env, log)
-        run(['cmake', '--build', str(xml_build), '--parallel', jobs], build, env, log)
-        run(['cmake', '--install', str(xml_build)], build, env, log)
-        zlib = src / f'zlib-{extra["zlib"]["version"]}'
-        z_build = build / 'zlib-build'
-        z_install = build / 'zlib-install'
-        run(['cmake', '-S', str(zlib), '-B', str(z_build), '-DCMAKE_SYSTEM_NAME=Windows', '-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc', f'-DCMAKE_INSTALL_PREFIX={z_install}', '-DZLIB_BUILD_SHARED=OFF', '-DZLIB_BUILD_STATIC=ON', '-DZLIB_BUILD_TESTING=OFF'], build, env, log)
-        run(['cmake', '--build', str(z_build), '--parallel', jobs], build, env, log)
-        run(['cmake', '--install', str(z_build)], build, env, log)
-        env.update({'CC':'x86_64-w64-mingw32-gcc', 'AR':'x86_64-w64-mingw32-ar', 'RANLIB':'x86_64-w64-mingw32-ranlib', 'PKG_CONFIG_LIBDIR':str(build/'empty-pkgconfig'), 'LIBXML2_CFLAGS':f'-DLIBXML_STATIC -I{xml_install}/include/libxml2', 'LIBXML2_LIBS':f'-L{xml_install}/lib -lxml2 -lws2_32 -lbcrypt', 'ZLIB_CFLAGS':f'-I{z_install}/include', 'ZLIB_LIBS':f'-L{z_install}/lib -lzs', 'LDFLAGS':'-static -static-libgcc', 'OPENSSL_LIBS':f'-L{ssl} -lssl -lcrypto -lws2_32 -lcrypt32 -lbcrypt -lgdi32'})
+        env.update({'CC':'x86_64-w64-mingw32-gcc', 'AR':'x86_64-w64-mingw32-ar', 'RANLIB':'x86_64-w64-mingw32-ranlib', 'LDFLAGS':'-static -static-libgcc', 'OPENSSL_LIBS':f'-L{ssl} -lssl -lcrypto -lws2_32 -lcrypt32 -lbcrypt -lgdi32'})
         flags += ['--host=x86_64-w64-mingw32']
     if (oc / 'Makefile').exists(): run(['make', 'clean'], oc, env, log)
     run([str(oc / 'configure'), *flags], oc, env, log)
@@ -94,10 +109,10 @@ def main():
     shutil.copy2(ssl / 'LICENSE.txt', share / 'licenses/OpenSSL-Apache-2.0.txt')
     shutil.copy2(artifacts['vpnc_license'], share / 'licenses/vpnc-script-GPL-2.0.txt')
     shutil.copy2(artifacts['ca_license'], share / 'licenses/Mozilla-MPL-2.0.txt')
+    shutil.copy2(xml / 'Copyright', share / 'licenses/libxml2.txt')
+    shutil.copy2(zlib / 'LICENSE', share / 'licenses/zlib.txt')
     if windows:
         (runtime / 'bin').mkdir()
-        shutil.copy2(xml / 'Copyright', share / 'licenses/libxml2.txt')
-        shutil.copy2(zlib / 'LICENSE', share / 'licenses/zlib.txt')
         with zipfile.ZipFile(artifacts['wintun']) as archive:
             (runtime / 'bin/wintun.dll').write_bytes(archive.read('wintun/bin/amd64/wintun.dll'))
             (share / 'licenses/Wintun.txt').write_bytes(archive.read('wintun/LICENSE.txt'))
