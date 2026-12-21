@@ -95,7 +95,7 @@ To open the interface directly, verify the release checksum, run `chmod +x` on t
 For VPN use, extract the verified release under a root-owned directory and run the installed entrypoint as your user. The temporary polkit helper checks the ownership and permissions of the installed executable and engine. In the directory containing the download and its checksum, set `version` to the release version and use a fresh installation directory:
 
 ```sh
-version=0.4.7
+version=0.4.8
 image="OpenConnect-EZ-${version}-linux-x86_64.AppImage"
 checksum="$PWD/$image.sha256"
 install_dir="/opt/openconnect-ez-$version"
@@ -106,7 +106,7 @@ sha256sum --check "$checksum" &&
   sudo sh -c 'cd "$1" && "./$2" --appimage-extract >/dev/null' sh "$install_dir" "$image"
 ```
 
-Launch `/opt/openconnect-ez-0.4.7/squashfs-root/AppRun` as your normal user. Quit before switching versions so the current network session can clean up. Native VPN and desktop integration remain experimental.
+Launch `"$install_dir/squashfs-root/AppRun"` as your normal user. Quit before switching versions so the current network session can clean up. Native VPN and desktop integration remain experimental.
 
 ### Windows installer
 
