@@ -7,4 +7,4 @@ publish = false
 [workspace]
 
 [dependencies]
-resvg = "0.50"
+resvg = "0.51"
